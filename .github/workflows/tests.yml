@@ -1,0 +1,43 @@
+# The tests on every push and pull request; the deliberate breakages (tests/mutants.py) in a job of their
+# own, at the same time. See DEVELOPMENT.md.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]  # the oldest the README promises, and the Pi's
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: python -m venv venv && venv/bin/python -m pip install -r requirements-dev.txt
+      - name: Tests
+        run: venv/bin/python -m pytest tests -q -n 4
+
+  mutants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      # tests/mutants.py runs the tests with ./venv/bin/python, so the venv must be there
+      - name: Install
+        run: python -m venv venv && venv/bin/python -m pip install -r requirements-dev.txt
+      - name: Mutants (each must be caught by a test)
+        run: venv/bin/python tests/mutants.py

@@ -12,6 +12,9 @@ Installing and running it: [SETUP.md](SETUP.md).
 ./venv/bin/python -m pytest tests -n 4   # in 4 processes (pytest-xdist), ~8 s; without -n ~13 s
 ```
 
+GitHub Actions runs them too, on every push and pull request (`.github/workflows/tests.yml`): the tests on
+Python 3.11 and 3.13, and `tests/mutants.py` (see [below](#coverage-and-deliberate-breakages)) at the same time.
+
 ### The fake home network
 
 The tests run the real code of the bot and the libraries (`pysolarmanv5`, `python-kasa`, `urllib`) on a fake home
