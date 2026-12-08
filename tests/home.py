@@ -412,6 +412,7 @@ class NoTLS:
 
     post_handshake_auth = None
     check_hostname = True
+    verify_mode = ssl.CERT_REQUIRED  # Python 3.11 checks it: verifying hosts needs a verifying context
 
     def __init__(self, home):
         self.home = home

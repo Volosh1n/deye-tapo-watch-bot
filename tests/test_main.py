@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import time
+import zoneinfo
 from pathlib import Path
 
 import pytest
@@ -749,7 +750,8 @@ def logged_until(world, until, voltage=230.0, status=1, every=5):
     world.clock.now = until
 
 
-MIDNIGHT = b.midnight_after(datetime.date(2027, 1, 15))  # 16.01 00:00
+# 16.01 00:00 by the Pi's clock (Europe/Kyiv, as the tests set it), whatever this computer's own time zone
+MIDNIGHT = datetime.datetime(2027, 1, 16, tzinfo=zoneinfo.ZoneInfo("Europe/Kyiv")).timestamp()
 
 
 def test_ips_left_in_an_old_env_are_not_used(world, monkeypatch):
