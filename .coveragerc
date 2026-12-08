@@ -1,0 +1,6 @@
+[run]
+branch = true
+include = deye_tapo_watch_bot.py
+
+[report]
+show_missing = true

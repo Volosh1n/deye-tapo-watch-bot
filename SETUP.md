@@ -1,0 +1,156 @@
+# Setup
+
+What the bot does: [README.md](README.md).
+Changing the code: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Installing
+
+On a Linux computer with systemd, git and Python 3.11+ (required by `python-kasa`), as the user the bot is to run as
+(not root: the script asks for sudo where it needs it):
+
+```bash
+git clone https://github.com/Volosh1n/deye-tapo-watch-bot.git deye_tapo_watch_bot
+cd deye_tapo_watch_bot
+./install.sh
+```
+
+The first run makes `.env` from `.env.example`, readable by you only, and stops: fill in the settings and secrets
+there, and if you use Tapo plugs (they are optional) make `config.toml` (copy `config.example.toml`, see below;
+without it the bot watches the station only). The next run:
+
+- puts the libraries of `requirements.txt` into `venv/`;
+- puts the service `deye_tapo_watch_bot` into `/etc/systemd/system/` (from `deye_tapo_watch_bot.service`, for this
+  folder and user), so that it starts with the computer, and the weekly rotation of its log into
+  `/etc/logrotate.d/` (from `logrotate.conf`, see [Logs](#logs));
+- restarts the service and shows its first check from the log; a problem in it (say, a setting missing in `.env`)
+  is said.
+
+An update of the bot:
+
+```bash
+git pull
+./install.sh
+```
+
+`install.sh` changes only what has changed (new libraries, if any; the service) and restarts the service; run it
+after a move of the folder too. The folder's path may have only Latin letters, digits and `. _ - /`.
+`./install.sh --print` only shows the two files it would put into `/etc`.
+
+Without the service, by hand:
+
+```bash
+./venv/bin/python deye_tapo_watch_bot.py            # one check
+./venv/bin/python deye_tapo_watch_bot.py --serve    # a check at the start of every minute, until stopped
+```
+
+## The plugs: config.toml
+
+The plugs are optional. `config.toml` lists the Tapo plugs whose appliances must not stay on while the home runs on
+the battery: any number of them, or none. With none (or without the file) the bot watches the station only, and
+`.env` needs no Tapo account. The file is read at every check, so a change needs no restart. What the bot does with
+a broken one: [README.md](README.md#the-plugs).
+
+Each plug is a `[[plugs]]` table:
+
+| Key | Required | What |
+|---|---|---|
+| `key` | yes | A short name for `state.json` and the log: lowercase Latin letters, digits and `_`, from a letter on (`water_heater`). Not `power`, `battery`, `day`, `deye`, `config` or `texts`: those are the bot's own. |
+| `tapo_name` | yes | The plug's name in the Tapo app, exactly: the same capitals and spaces, and no look-alike letters (a Cyrillic «а» is not a Latin "a"). |
+| `name` | yes | How the messages call the appliance: "*The water heater* is on". |
+| `name_to_turn_off` | no | The form after "turn off", where the language changes the word: "вимкни *сушарку*". By default, `name`. |
+| `is_on` | no | The word for "is on" that agrees with `name`: "сушарка *увімкнена*". By default, `is_on` of the [texts](#the-language-of-the-messages). |
+
+Two plugs can't share a `key` or a `tapo_name`. With several plugs on at once the messages name them together and
+say "are on" in their own words, so `is_on` is only for one plug alone.
+
+In English the words don't change, so `name` is enough:
+
+```toml
+[[plugs]]
+key = "water_heater"
+tapo_name = "Water heater"
+name = "the water heater"           # The water heater is on — turn off the water heater!
+
+[[plugs]]
+key = "washer"
+tapo_name = "Washing machine"
+name = "the washing machine"
+```
+
+In Ukrainian (with Ukrainian [texts](#the-language-of-the-messages)) a name changes after "вимкни" and "увімкнений"
+changes with it, so give the forms:
+
+```toml
+[[plugs]]
+key = "boiler"
+tapo_name = "Бойлер"
+name = "бойлер"
+is_on = "увімкнений"                 # бойлер увімкнений — вимкни бойлер
+
+[[plugs]]
+key = "dryer"
+tapo_name = "Сушарка"
+name = "сушарка"
+name_to_turn_off = "сушарку"
+is_on = "увімкнена"                  # сушарка увімкнена — вимкни сушарку
+
+[[plugs]]
+key = "washer"
+tapo_name = "Пральна машина"
+name = "пральна машина"
+name_to_turn_off = "пральну машину"
+is_on = "увімкнена"                  # пральна машина увімкнена — вимкни пральну машину
+```
+
+## The language of the messages
+
+The messages are in English, from `locales/en.toml`. Ukrainian comes with the bot too; to have it, add to `.env`:
+
+```bash
+TEXTS_FILE=locales/uk.toml
+```
+
+For texts of your own, in other words or another language, copy one of these files, change its texts and set the
+path to the copy in `.env` (a relative path is counted from the bot's folder):
+
+```bash
+mkdir -p private && cp locales/en.toml private/my_texts.toml   # then edit private/my_texts.toml
+echo 'TEXTS_FILE=private/my_texts.toml' >> .env
+```
+
+`private/` is in `.gitignore`: git leaves your texts alone, and an update of the bot doesn't touch them.
+Editing `locales/en.toml` itself works too, but it is what everything falls back to, so a mistake there fails
+every check, and an update of the bot brings its own `en.toml` (git won't update over your changes until you put
+them aside).
+
+Keep each `{field}` of a text, and add none: the bot fills them in. The file is read at every check, so an edit
+needs no restart. What it lacks or gets wrong (a missing or unknown text, other `{fields}`, broken TOML, no file
+at the path) stays English and doesn't stop the bot: it writes a warning to the log at every check and says at
+once in Telegram, in English, what is wrong; once per problem, and again if the problem changes or comes back
+after a fix. State: `state.json` → `texts`.
+
+## The service
+
+The bot runs as the systemd service `deye_tapo_watch_bot`. The libraries are loaded once: when it ran from cron,
+each check spent 10–11 s of the Pi Zero's CPU on that.
+
+```bash
+sudo systemctl status deye_tapo_watch_bot
+sudo systemctl restart deye_tapo_watch_bot   # after editing .env or deye_tapo_watch_bot.py (config.toml needs none)
+```
+
+Stopping (`stop`/`restart`) waits for the current check to finish. If the bot crashed, systemd restarts it
+after 10 s. Removing the service:
+
+```bash
+sudo systemctl disable --now deye_tapo_watch_bot
+sudo rm /etc/systemd/system/deye_tapo_watch_bot.service /etc/logrotate.d/deye_tapo_watch_bot
+sudo systemctl daemon-reload
+```
+
+## Logs
+
+The log is `deye_tapo_watch_bot.log`. The system's logrotate (run daily; on Debian and Raspberry Pi OS by
+`logrotate.timer`) rotates it once a week by `/etc/logrotate.d/deye_tapo_watch_bot` and keeps every compressed copy
+(`rotate -1`), so all the readings stay for the history (~10 MB a year). The day's summary reads the copies by their
+names, `deye_tapo_watch_bot.log.1.gz`, `.2.gz`, …, next to the log.

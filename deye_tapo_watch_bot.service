@@ -1,0 +1,18 @@
+# The systemd service of the bot, a template: install.sh fills in the folder and the user and puts it into
+# /etc/systemd/system/. Change this file, not that copy, and run ./install.sh again.
+[Unit]
+Description=Telegram alerts about the power, the Deye battery and the Tapo plugs
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/venv/bin/python deye_tapo_watch_bot.py --serve
+Restart=always
+RestartSec=10
+StandardOutput=append:@DIR@/deye_tapo_watch_bot.log
+StandardError=append:@DIR@/deye_tapo_watch_bot.log
+
+[Install]
+WantedBy=multi-user.target

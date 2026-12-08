@@ -1,0 +1,13 @@
+.env
+/config.toml
+venv/
+__pycache__/
+*.log
+state.json
+state.tmp
+*.log.*
+.pytest_cache/
+.coverage
+.claude/
+/private/
+.DS_Store

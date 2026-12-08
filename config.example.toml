@@ -1,0 +1,29 @@
+# Copy to config.toml next to deye_tapo_watch_bot.py. It is read at every check, so a change needs no restart.
+#
+# The Tapo plugs whose appliances must not stay on while the home runs on the battery: any number, or none.
+# Without config.toml, or with no [[plugs]] in it, the bot watches the station only and needs no Tapo account.
+#
+# Each plug:
+#   key               a short name for state.json and the log: lowercase Latin letters, digits and _,
+#                     from a letter on
+#   tapo_name         its name in the Tapo app, exactly
+#   name              how the messages call it
+#   name_to_turn_off  optional, for languages that need another form: "turn off <name_to_turn_off>";
+#                     by default, the name
+#   is_on             optional, the same for "<name> <is_on>"; by default, the bot's own word
+#
+# A missing setting, an unknown one (a typo too) or two plugs with one key or one tapo_name make the config
+# broken: the bot says so in Telegram at once and on the last line of every message after it, and reads no plug
+# until it is fixed. The station is watched all the same.
+#
+# Uncomment and edit:
+
+# [[plugs]]
+# key = "water_heater"
+# tapo_name = "Water heater"
+# name = "water heater"
+
+# [[plugs]]
+# key = "dryer"
+# tapo_name = "Laundry dryer"
+# name = "dryer"

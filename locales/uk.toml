@@ -1,0 +1,64 @@
+# The texts of the bot's messages in Ukrainian: set TEXTS_FILE=locales/uk.toml in .env.
+# The same texts as locales/en.toml, with the same {fields}; see the comments there.
+
+# --- lines several messages share
+charge = "Заряд: {soc}%"
+voltage = "Напруга: {voltage}"
+volts = "{voltage} В"
+volts_above_norm = "{voltage} В — вище норми ({low}–{high} В)"
+volts_below_norm = "{voltage} В — нижче норми ({low}–{high} В)"
+hours_minutes = "{hours} год {minutes} хв"
+hours = "{hours} год"
+minutes = "{minutes} хв"
+
+# --- the plugs; their names and word forms come from config.toml
+is_on = "увімкнений"  # for a plug of another gender, set is_on in config.toml: "увімкнена"
+are_on = "увімкнені"
+list_last = "{list} та {last}"
+plugs_on_on_battery = "⚠️ {plugs_on}, а живлення від батареї — вимкни {to_turn_off}!"
+plugs_on_turn_off = "⚠️ {plugs_on} — вимкни {to_turn_off}!"
+
+# --- power off and back
+power_off = "🔌 Світло вимкнули, живлення від батареї"
+station_left_live_grid = "⚡ Станція перейшла на батарею, хоча в мережі є напруга"
+light_was_on_for = "Світло було {duration}"
+power_back = "💡 Світло дали!"
+light_was_off_for = "Світла не було {duration}"
+station_back_on_grid = "💡 Станція повернулася до мережі"
+was_on_battery_for = "На батареї була {duration}"
+
+# --- the power back while the station is still on the battery
+light_back_station_connects = "💡 Світло дали, станція підключиться до мережі за 1–2 хв"
+light_back_station_waits = "💡 Світло дали, станція поки на батареї"
+light_gone_again = "🔌 Світло знову зникло, живлення від батареї"
+
+# --- on the battery
+still_on_battery = "⚡ Станція досі на батареї, хоча в мережі є напруга"
+battery_low = "🪫 Батарея розряджається"
+on_battery_for = "На батареї вже {duration}"
+light_off_for = "Світла немає вже {duration}"
+charged = "🔋 Станція зарядилася до 100%"
+charged_from = "З {soc}% за {duration}"
+
+# --- the day's summary
+day_summary = "📊 Підсумок за {date}"
+day_light_all_day = "Світло було весь день"
+day_light_on = "Світло було {duration}"
+day_unstable = "  з них станція на батареї через перепади {duration}"
+day_light_off = "Світла не було {duration}"
+day_outages = "Відключень: {count}"
+day_no_data = "Немає даних {duration}"
+
+# --- problems
+deye_unreachable = """
+⚠️ З {since} не отримую даних від Wi-Fi-модуля Deye: не бачу, від чого йде живлення{unwatched}.
+Перевір у застосунку Deye Cloud, що станція онлайн. Якщо онлайн — можливо, модуль оновив прошивку й закрив локальний доступ."""
+deye_unreachable_plugs = ", і не зможу попередити про {plugs}"
+plug_unreachable = """
+⚠️ З {since} не можу зв'язатися з розеткою «{alias}»: не бачу, чи вона увімкнена, і не зможу попередити, якщо її треба вимкнути.
+Перевір у застосунку Tapo, що розетка онлайн, називається «{alias}», прив'язана до акаунта з налаштувань бота і що увімкнено Third-Party Compatibility."""
+config_broken = """
+⚠️ Файл config.toml зламаний, розетки не перевіряю, доки його не виправиш:
+{problem}
+За станцією стежу як завжди."""
+config_broken_note = "⚠️ config.toml зламаний — розетки не перевіряю"

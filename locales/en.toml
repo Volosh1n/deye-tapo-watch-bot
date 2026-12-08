@@ -1,0 +1,66 @@
+# The texts of the bot's messages in English, the bot's default. For another language, copy this file, translate
+# the texts and set TEXTS_FILE in .env to the copy; what the copy lacks or gets wrong stays English.
+# Keep each {field}: the bot fills it in. The time of a message (HH:MM) goes on its first line by itself.
+# A line here is a line in Telegram.
+
+# --- lines several messages share
+charge = "Charge: {soc}%"
+voltage = "Voltage: {voltage}"  # {voltage}: one of the three below
+volts = "{voltage} V"
+volts_above_norm = "{voltage} V, above the norm ({low}–{high} V)"
+volts_below_norm = "{voltage} V, below the norm ({low}–{high} V)"
+hours_minutes = "{hours} h {minutes} min"  # a {duration} below
+hours = "{hours} h"
+minutes = "{minutes} min"
+
+# --- the plugs; their names come from config.toml
+is_on = "is on"  # one plug on, unless its is_on in config.toml says otherwise
+are_on = "are on"  # several plugs on
+list_last = "{list} and {last}"  # three plugs: {list} is the first two, joined with ", "
+plugs_on_on_battery = "⚠️ {plugs_on} while the home runs on the battery — turn off {to_turn_off}!"
+plugs_on_turn_off = "⚠️ {plugs_on} — turn off {to_turn_off}!"  # in the power-off message
+
+# --- power off and back
+power_off = "🔌 Power is off, the home runs on the battery"
+station_left_live_grid = "⚡ The station went to the battery, though the grid has voltage"
+light_was_on_for = "Power was on for {duration}"
+power_back = "💡 Power is back!"
+light_was_off_for = "Power was off for {duration}"
+station_back_on_grid = "💡 The station is back on the grid"
+was_on_battery_for = "Was on the battery for {duration}"
+
+# --- the power back while the station is still on the battery
+light_back_station_connects = "💡 Power is back, the station will take the grid in 1–2 min"
+light_back_station_waits = "💡 Power is back, the station stays on the battery for now"  # the voltage is outside the norm
+light_gone_again = "🔌 Power is off again, the home runs on the battery"
+
+# --- on the battery
+still_on_battery = "⚡ The station is still on the battery, though the grid has voltage"
+battery_low = "🪫 The battery is running down"
+on_battery_for = "On the battery for {duration} now"
+light_off_for = "No power for {duration} now"
+charged = "🔋 The station is charged to 100%"
+charged_from = "From {soc}% in {duration}"
+
+# --- the day's summary
+day_summary = "📊 Summary for {date}"  # {date}: day.month
+day_light_all_day = "Power was on all day"
+day_light_on = "Power on: {duration}"
+day_unstable = "  of it, the station on the battery due to voltage swings: {duration}"
+day_light_off = "Power off: {duration}"
+day_outages = "Outages: {count}"
+day_no_data = "No data: {duration}"
+
+# --- problems
+deye_unreachable = """
+⚠️ Since {since} I get no data from the Deye Wi-Fi logger: I can't see what the home runs on{unwatched}.
+Check in the Deye Cloud app that the station is online. If it is, the logger may have updated its firmware and closed local access."""
+deye_unreachable_plugs = ", and can't warn about {plugs}"  # {unwatched} above; nothing without plugs
+plug_unreachable = """
+⚠️ Since {since} I can't reach the plug “{alias}”: I can't see whether it is on, and can't warn if it needs turning off.
+Check in the Tapo app that the plug is online, is named “{alias}” and is on the account from the bot's settings, and that Third-Party Compatibility is on."""
+config_broken = """
+⚠️ config.toml is broken, so I don't check the plugs until it is fixed:
+{problem}
+The station is watched as usual."""
+config_broken_note = "⚠️ config.toml is broken: the plugs aren't checked"  # the last line of every message till it's fixed
