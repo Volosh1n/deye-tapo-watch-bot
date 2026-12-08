@@ -18,12 +18,12 @@ import base64
 import copy
 import errno
 import functools
-import http.client
 import http.server
 import ipaddress
 import json
 import selectors
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -538,7 +538,9 @@ class Home:
         monkeypatch.setattr(loop_class, "create_connection", create_connection_here)
         monkeypatch.setattr(loop_class, "create_datagram_endpoint", create_datagram_endpoint)
         monkeypatch.setattr(kasa.device_factory, "KlapTransportV2", functools.partial(PlugChannel, home=self))
-        monkeypatch.setattr(http.client, "_create_https_context", lambda http_version: NoTLS(home))
+        # The default context of http.client's HTTPS: taken from here directly on Python 3.11, through
+        # http.client._create_https_context (which 3.11 lacks) on 3.12 and later.
+        monkeypatch.setattr(ssl, "_create_default_https_context", lambda: NoTLS(home))
         monkeypatch.setattr(urllib.request, "_opener", None)  # urlopen builds it anew, with the context above
         monkeypatch.setattr(kasa.discover, "asyncio", types.SimpleNamespace(**{**vars(asyncio), "sleep": no_pause}))
         monkeypatch.setattr(pysolarmanv5.pysolarmanv5, "selectors",
