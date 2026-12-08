@@ -43,6 +43,22 @@ Without the service, by hand:
 ./venv/bin/python deye_tapo_watch_bot.py --serve    # a check at the start of every minute, until stopped
 ```
 
+## Settings: .env and config.toml
+
+The settings are in two files next to `deye_tapo_watch_bot.py`. Both are in `.gitignore`, so git never shows or
+changes them, and an update of the bot leaves them as they are.
+
+- `.env`, required: the secrets and the accounts. The serial number of the Deye logger, the Tapo account (only
+  with plugs), the Telegram bot's token and the chats it writes to, and, optionally, the language of the messages
+  (`TEXTS_FILE`). The first `./install.sh` makes it from `.env.example`, readable by you only: keep it so, it
+  holds a password and the token. A change takes effect after `sudo systemctl restart deye_tapo_watch_bot`.
+- `config.toml`, optional: the Tapo plugs to watch, any number, each with its name in the Tapo app and in the
+  messages ([below](#the-plugs-configtoml)). No secrets in it. Make it by copying `config.example.toml`; without
+  it the bot watches the station only. A change takes effect at the next check, no restart needed.
+
+Why two files: `.env` holds single values (`KEY=value`), while the plugs are a list with several settings for each
+plug, which `.env` can't express. And with the secrets in a file of their own, `config.toml` can be shown to anyone.
+
 ## The plugs: config.toml
 
 The plugs are optional. `config.toml` lists the Tapo plugs whose appliances must not stay on while the home runs on
