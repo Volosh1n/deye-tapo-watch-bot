@@ -15,7 +15,8 @@ Changing the code: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 - **A Deye hybrid inverter**, through its Wi-Fi logger (the stick that sends the data to the Solarman / Deye Cloud
   app). The bot talks to the logger in the home network, Solarman V5 on TCP port 8899 (`pysolarmanv5`), and reads
-  three registers (see [Deye registers](#deye-registers)). It needs the logger's serial number and writes nothing.
+  five registers in one request (see [Deye registers](#deye-registers)). It needs the logger's serial number and
+  writes nothing.
 - **TP-Link Tapo smart plugs**, optional: without them the bot watches the power and the battery only. They are
   read in the home network with `python-kasa` and the Tapo account's e-mail and password: only whether a plug is
   on and its name in the Tapo app.
@@ -208,11 +209,18 @@ On a `restart` of the service without a Pi reboot it doesn't wait.
 | Register | What | Units |
 |---|---|---|
 | 150 | grid voltage (on the grid side, measured on the battery too) | 0.1 V |
+| 178 | load: the power the home takes | W |
 | 184 | battery charge | % |
+| 190 | battery power, signed: above 0 it discharges, below 0 it charges | W |
 | 194 | grid status: 0 = off-grid (on the battery), 1 = on-grid | — |
 
 Checked on the SUN-6K-SG05LP1-EU: with the power off 194 = 0, grid voltage ~5 V, 0 Hz, the battery discharges;
-with the power on 194 = 1, ~217 V, 50 Hz, the battery charges.
+with the power on 194 = 1, ~217 V, 50 Hz, the battery charges. At night, with no solar power, the power taken from
+the grid (register 169) was the load (178) plus the battery's charge (190) plus ~50 W the inverter itself used.
+
+The load and the battery's power go only to the log, in each reading's line
+(`deye: grid 238.5 V, grid status 1, SOC 100%, load 1882 W, battery -44 W -> grid`), for a chart of them, say;
+no message uses them.
 
 ## License
 

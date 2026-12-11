@@ -763,6 +763,18 @@ def test_ips_left_in_an_old_env_are_not_used(world, monkeypatch):
     assert "192.168.0.109" not in world.home.discoveries
 
 
+def test_each_reading_is_logged_with_the_load_and_the_battery_power(world):
+    world.home.logger.registers.update({b.REG_LOAD_POWER: 1882, b.REG_BATTERY_POWER: 65492})  # -44 W: charging
+    world.run()
+    world.home.logger.registers.update({b.REG_LOAD_POWER: 650, b.REG_BATTERY_POWER: 700})  # discharging
+    world.run(on_battery=True)
+    readings = [line.split(" INFO ", 1)[1] for line in b.LOG_FILE.read_text().splitlines() if " INFO deye: grid " in line]
+    assert readings == [
+        "deye: grid 215.0 V, grid status 1, SOC 97%, load 1882 W, battery -44 W -> grid",
+        "deye: grid 4.8 V, grid status 0, SOC 97%, load 650 W, battery 700 W -> battery",
+    ]
+
+
 def test_the_bot_reads_back_from_its_log_every_reading_it_made(world):
     start = world.clock.now
     world.run()

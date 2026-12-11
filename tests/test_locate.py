@@ -11,7 +11,7 @@ import deye_tapo_watch_bot as b
 from home import BOILER_IP, BROADCAST, DRYER_IP, ENV, LOGGER_IP, TELEGRAM, TapoPlug
 
 LOGGER = LOGGER_IP
-READING = (230.0, 1, 97)  # what the logger of the fake home shows
+READING = (230.0, 1, 97, 0, 0)  # what the logger of the fake home shows (no load or battery power set: 0 W)
 
 
 def locate_logger(entry):

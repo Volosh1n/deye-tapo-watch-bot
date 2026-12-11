@@ -44,7 +44,7 @@ def test_checked_for_python_kasa_0_12_0():
 
 def test_reading_deye_sends_one_register_read_and_nothing_else(home):
     home.logger.show(223.1, 1, 100)
-    assert b.read_deye(LOGGER) == (223.1, 1, 100)
+    assert b.read_deye(LOGGER) == (223.1, 1, 100, 0, 0)
     assert home.logger.requests() == [READ_REGISTERS]
 
 

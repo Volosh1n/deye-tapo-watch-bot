@@ -39,7 +39,9 @@ from pysolarmanv5 import PySolarmanV5
 
 # Deye single-phase hybrid holding registers
 REG_GRID_VOLTAGE = 150  # 0.1 V
+REG_LOAD_POWER = 178  # W: what the home takes
 REG_BATTERY_SOC = 184  # %
+REG_BATTERY_POWER = 190  # W, signed: above 0 the battery gives power (discharges), below 0 it takes it (charges)
 REG_GRID_STATUS = 194  # 0 = off-grid, i.e. the home runs on the battery; 1 = on-grid
 GRID_STATUS_OFF_GRID = 0
 LOGGER_PORT = 8899
@@ -250,7 +252,7 @@ class ReadOnlySolarman(PySolarmanV5):
 
 
 def read_deye(host):
-    """Return (grid_voltage, grid_status, battery_soc)."""
+    """Return (grid_voltage, grid_status, battery_soc, load_power, battery_power)."""
     modbus = ReadOnlySolarman(host, int(require_env("DEYE_LOGGER_SN")), port=LOGGER_PORT, mb_slave_id=1, socket_timeout=10)
     try:
         block = modbus.read_holding_registers(REG_GRID_VOLTAGE, REG_GRID_STATUS - REG_GRID_VOLTAGE + 1)
@@ -260,7 +262,12 @@ def read_deye(host):
     def reg(address):
         return block[address - REG_GRID_VOLTAGE]
 
-    return reg(REG_GRID_VOLTAGE) / 10, reg(REG_GRID_STATUS), reg(REG_BATTERY_SOC)
+    def signed(address):  # a 16-bit two's complement value
+        value = reg(address)
+        return value - 0x10000 if value >= 0x8000 else value
+
+    return (reg(REG_GRID_VOLTAGE) / 10, reg(REG_GRID_STATUS), reg(REG_BATTERY_SOC), reg(REG_LOAD_POWER),
+            signed(REG_BATTERY_POWER))
 
 
 # A UDP socket "connected" to an address outside the home network gets the Pi's address its packets would go out
@@ -979,8 +986,10 @@ def check_and_notify(state):
     deye = check(state, "deye", read_deye, search_deye, texts["deye_unreachable"], unwatched=unwatched_plugs(plugs))
     read_at = time.time()
     if deye is not None:
-        grid_voltage, grid_status, soc = deye
-        log.info("deye: grid %.1f V, grid status %s, SOC %s%% -> %s", grid_voltage, grid_status, soc,
+        grid_voltage, grid_status, soc, load_power, battery_power = deye
+        # The load and the battery's power are only logged, for a chart of them, say; no message uses them.
+        log.info("deye: grid %.1f V, grid status %s, SOC %s%%, load %s W, battery %s W -> %s",
+                 grid_voltage, grid_status, soc, load_power, battery_power,
                  "battery" if grid_status == GRID_STATUS_OFF_GRID else "grid")
 
     plugs_on = []

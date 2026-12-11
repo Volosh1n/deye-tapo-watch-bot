@@ -81,11 +81,11 @@ def test_read_holding_register_formatted_passes_the_guard(home, modbus):
 
 # --- reading the registers ----------------------------------------------------------------------
 
-def test_read_deye_takes_voltage_status_and_soc_from_one_read(home):
+def test_read_deye_takes_voltage_status_soc_load_and_battery_power_from_one_read(home):
     home.logger.registers = {address: 1000 + address for address in range(150, 195)}
-    home.logger.registers.update({150: 2153, 184: 87, 194: 1})
+    home.logger.registers.update({150: 2153, 178: 1882, 184: 87, 190: 65492, 194: 1})
 
-    assert b.read_deye(LOGGER) == (215.3, 1, 87)
+    assert b.read_deye(LOGGER) == (215.3, 1, 87, 1882, -44)
 
     # one read of 45 registers from 150, from Modbus slave 1, through the logger with our serial at its port
     assert home.logger.requests() == [rtu.read_holding_registers(1, 150, 45)]
@@ -114,8 +114,18 @@ def test_read_deye_needs_the_logger_serial(home, monkeypatch):
     assert home.attempts == []
 
 
-def test_grid_status_meaning():
-    assert (b.REG_GRID_VOLTAGE, b.REG_BATTERY_SOC, b.REG_GRID_STATUS) == (150, 184, 194)
+@pytest.mark.parametrize("register, watts", [
+    (0, 0), (700, 700), (0x7FFF, 32767),  # the battery gives power: it discharges
+    (0x8000, -32768), (65492, -44), (0xFFFF, -1),  # it takes power: it charges
+])
+def test_battery_power_is_a_signed_register(home, register, watts):
+    home.logger.registers = {190: register}
+    assert b.read_deye(LOGGER)[4] == watts
+
+
+def test_registers_and_grid_status_meaning():
+    assert (b.REG_GRID_VOLTAGE, b.REG_LOAD_POWER, b.REG_BATTERY_SOC, b.REG_BATTERY_POWER, b.REG_GRID_STATUS) == (
+        150, 178, 184, 190, 194)
     assert b.GRID_STATUS_OFF_GRID == 0
 
 
@@ -158,14 +168,14 @@ def test_search_finds_the_logger_that_answers(home):
     del home.hosts[LOGGER]
     home.add("192.168.0.20", OpenPort())
     home.add("192.168.0.150", DeyeLogger(voltage=215.0, grid_status=1, soc=90))
-    assert b.search_deye(tried=[]) == ("192.168.0.150", (215.0, 1, 90))
+    assert b.search_deye(tried=[]) == ("192.168.0.150", (215.0, 1, 90, 0, 0))
     assert set(scanned(home, "192.168.0")) == {f"192.168.0.{i}" for i in range(1, 255)}
     assert asked_for_registers(home) == ["192.168.0.20", "192.168.0.150"]
 
 
 def test_search_skips_hosts_already_tried(home):
     home.add("192.168.0.150", DeyeLogger(voltage=215.0, grid_status=1, soc=90))
-    assert b.search_deye(tried=[LOGGER]) == ("192.168.0.150", (215.0, 1, 90))
+    assert b.search_deye(tried=[LOGGER]) == ("192.168.0.150", (215.0, 1, 90, 0, 0))
     assert asked_for_registers(home) == ["192.168.0.150"]
 
 

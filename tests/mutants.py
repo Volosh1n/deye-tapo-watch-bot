@@ -25,6 +25,10 @@ MUTANTS = [
     ("Deye written to", "if function_code != MODBUS_READ_HOLDING_REGISTERS:", "if False:"),
     ("a plug switched on", "        await device.update()\n        if device.alias != alias:",
      "        await device.update()\n        await device.turn_on()\n        if device.alias != alias:"),
+    # Deye: the load and the battery's power, logged
+    ("battery power read unsigned", "return value - 0x10000 if value >= 0x8000 else value", "return value"),
+    ("battery power signed from one above", ">= 0x8000 else value", "> 0x8000 else value"),
+    ("load and battery swapped in the log", "soc, load_power, battery_power,", "soc, battery_power, load_power,"),
     # config.toml: the plugs, or none
     ("a plug without config.toml", "    except FileNotFoundError:\n        return [], None",
      '    except FileNotFoundError:\n        return [Plug("boiler", "Water heater", "water heater", "water heater", None)], None'),
