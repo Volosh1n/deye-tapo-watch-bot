@@ -6,6 +6,8 @@ charge, the grid voltage. It warns when the battery runs low and says when it is
 on the TP-Link Tapo smart plugs you list (a water heater, a dryer) are on while the home runs on the battery, it
 reminds you every minute to turn them off; the plugs are optional, and without them the bot watches the power and
 the battery only. At midnight it sends a summary of the day: hours with and without power and the number of outages.
+Which messages come with a sound, which silently, and which not at all, and the quiet hours of the night, are up
+to you: by default only the plug alerts must be heard at any hour.
 It only reads the inverter and the plugs; it never switches or changes anything. Errors go to the log.
 
 Installing and running it: [SETUP.md](SETUP.md).
@@ -58,8 +60,8 @@ battery says the light is back: "💡 Power is back, the station will take the g
 (outside the norm, 207–253 V, it promises nothing: "…the station stays on the battery for now"). The usual
 power-back message follows when the station takes the grid. If the voltage goes away again before that, the bot says
 "🔌 Power is off again, the home runs on the battery" with the charge, and the next return is announced again. The
-plug alerts go on while the station waits: it is still on the battery. These messages come with a sound, wait for
-the power-off message, are repeated until they get through and show the time of the check that saw the change; a
+plug alerts go on while the station waits: it is still on the battery. These messages go as `power_back` and
+`power_off` (see [Sound and quiet hours](#sound-and-quiet-hours)), wait for the power-off message, are repeated until they get through and show the time of the check that saw the change; a
 change undone before it got through leaves nothing to send. State: `state.json` → `power` → `grid_change`.
 
 ### The station on the battery with the grid up
@@ -82,15 +84,15 @@ State: `state.json` → `power` (`voltage` is the voltage at the switch, `grid_l
 ### Reminders while the grid is up
 
 While the station is on the battery and the grid has voltage, every 15 minutes from the switch
-(`LIVE_GRID_REMINDER_EVERY`) the bot silently reminds about it: the voltage of that check, the charge and how long
-the station has been on the battery. Short trips to the battery (usually 1–3 minutes) give no reminders. If the
-power went off meanwhile, there are no more reminders. A reminder that didn't get through is repeated on the next
-check; after a gap in checks (the Pi was off) one comes, not all the missed ones. State: `state.json` → `power` →
-`reminded` (how many 15-minute periods have been reminded about).
+(`LIVE_GRID_REMINDER_EVERY`) the bot reminds about it, silently by default (`grid_voltage_reminder`): the voltage of
+that check, the charge and how long the station has been on the battery. Short trips to the battery (usually 1–3
+minutes) give no reminders. If the power went off meanwhile, there are no more reminders. A reminder that didn't get
+through is repeated on the next check; after a gap in checks (the Pi was off) one comes, not all the missed ones.
+State: `state.json` → `power` → `reminded` (how many 15-minute periods have been reminded about).
 
 ### Fully charged
 
-When the battery charges to 100%, the bot silently says from what charge and in how long. The charge is counted
+When the battery charges to 100%, the bot says from what charge and in how long, silently by default (`charged`). The charge is counted
 from the last reading at the minimum after which the charge only rose. If the power went off in the middle of
 charging, the count starts again from the new minimum. The message comes after any charge, even from 99%; 100% at
 the bot's first check is not a charge. If the bot didn't see the charge start, it only says the station is
@@ -108,7 +110,7 @@ is repeated. State: `state.json` → `power` (`max_soc`, `level_reached`, `low`)
 
 ### The day's summary
 
-At the first check after midnight the bot silently sums up the day just over, counting it from its own log
+At the first check after midnight the bot sums up the day just over, silently by default (`day_summary`), counting it from its own log
 (`deye_tapo_watch_bot.log`, and the rotated copies before it if the day began in them): how long the light was on
 and off, and how many outages; a day with the light on all along is just "Power was on all day". The light is the
 grid voltage at the home's input (above 50 V), not the station's source. Of the light, the time the station spent on
@@ -136,6 +138,47 @@ In the log a message is written on one line, its lines joined with " | ".
 The messages are in English or, set in `.env`, in Ukrainian or in texts of your own: see
 [SETUP.md](SETUP.md#the-language-of-the-messages). The log is always in English.
 
+### Sound and quiet hours
+
+Each kind of message has a level, set in `config.toml` (`[notifications]`, see
+[SETUP.md](SETUP.md#sound-and-quiet-hours-configtoml)):
+
+| Level | How the message comes |
+|---|---|
+| `critical` | with a sound, at any hour |
+| `normal` | with a sound, but silently in the quiet hours |
+| `quiet` | always silently |
+| `off` | not at all |
+
+| Kind | What | Level by default |
+|---|---|---|
+| `plugs_on` | a plug on while the home runs on the battery: in the power-off message and the alerts every minute after it; can't be `off` (for no plug alerts, list no plugs) | `critical` |
+| `power_off` | the power is off; off again while the station waits; off after the station had left a live grid | `normal` |
+| `power_back` | the power is back; back while the station still waits | `normal` |
+| `battery_low` | the battery running down to 50, 40, 30, 20, 10, 5% | `normal` |
+| `unreachable` | the Deye or a plug unreachable for 3 hours | `normal` |
+| `grid_voltage` | the station on the battery though the grid has voltage: the switch and the return to the grid | `normal` |
+| `grid_voltage_reminder` | the reminders every 15 minutes while it stays on the battery so | `quiet` |
+| `charged` | charged to 100% | `quiet` |
+| `day_summary` | the summary of the day | `quiet` |
+
+The quiet hours, say 01:00–09:00, are optional; without them `normal` always comes with a sound. They go by the Pi's
+local clock, may run across midnight (23:00–07:00), and take in their start but not their end: at 09:00 a message
+comes with a sound. What counts is the time a message is sent: one held back by Telegram at 08:59 and sent at
+09:00 comes with a sound, showing 08:59 on its first line.
+
+The power-off message with a plug on is about both, so it comes at the higher of the two levels: at night too, with
+a sound. If the power-off kind of that switch (`power_off`, or `grid_voltage` when the station left a live grid) is
+`off`, the message says only what to turn off, as the alerts after it do. An `off` message counts as sent: what
+waits for it goes on (the light back while the station waits comes after the power-off message, sent or not), and
+it isn't tried again. The log says it as "not sent, off in config.toml". The messages about a broken `config.toml`
+or texts file are `normal` and can't be changed.
+
+A broken `[notifications]` (an unknown kind or level, a time not as "HH:MM", `plugs_on = "off"`) doesn't stop the
+bot or the plugs: it says at once what is wrong, and until it is fixed the messages come as by default, without
+quiet hours. The problem is said again if it changes, or comes back after a fix. State: `state.json` →
+`notifications`.
+
 ### A slow Telegram
 
 If Telegram didn't answer within 15 s, the bot treats the message as not delivered and repeats it on the next check.
@@ -145,14 +188,14 @@ on purpose: a copy is better than a lost message.
 
 ### The plugs
 
-The plugs are listed in `config.toml`: any number of them, or none. Without `config.toml`, or with no plugs in it,
+The plugs are listed in `config.toml` (with the [sound settings](#sound-and-quiet-hours), if any): any number of them, or none. Without `config.toml`, or with no plugs in it,
 the bot watches the station only: no plug is read or searched for, and `.env` needs no Tapo account. Its keys,
 with examples in English and Ukrainian: [SETUP.md](SETUP.md#the-plugs-configtoml).
 
 `config.toml` is read at every check, so a change needs no restart. A broken one (not valid TOML, a missing or
 unknown setting, two plugs with one key or one name in the Tapo app) doesn't stop the bot: it says at once what
 is wrong, puts "config.toml is broken" on the last line of every message after that, and reads no plug until the
-file is fixed; the station is watched all the same. The problem is said again if it changes, or comes back after
+file is fixed; the station is watched all the same, with the messages as by default, without quiet hours. The problem is said again if it changes, or comes back after
 a fix. State: `state.json` → `config`.
 
 ### Read only

@@ -64,3 +64,7 @@ config_broken = """
 {problem}
 The station is watched as usual."""
 config_broken_note = "⚠️ config.toml is broken: the plugs aren't checked"  # the last line of every message till it's fixed
+notifications_broken = """
+⚠️ [notifications] in config.toml is broken:
+{problem}
+Until it is fixed, the messages come as by default, without quiet hours. The plugs are checked as usual."""

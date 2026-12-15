@@ -66,7 +66,7 @@ name = "the laundry dryer"
 name_to_turn_off = "the dryer"
 is_on = "is running"
 """
-BOILER, DRYER = b.parse_config(CONFIG)
+BOILER, DRYER = b.parse_config(CONFIG)[0]
 # Where the Pi and the devices are in the fake home; .env has no IPs, the bot finds the devices itself.
 PI_IP, LOGGER_IP, BOILER_IP, DRYER_IP = "192.168.0.2", "192.168.0.103", "192.168.0.101", "192.168.0.110"
 TELEGRAM = "api.telegram.org"

@@ -136,32 +136,33 @@ def power(on_battery, announced=True, lasted_seconds=None):
 
 @pytest.mark.parametrize("plugs_on", [[], [BOILER], [DRYER], [BOILER, DRYER]])
 def test_unannounced_power_off_names_the_plugs_left_on(plugs_on):
-    assert b.message_for(power(True, announced=False), 97, plugs_on) == (b.power_off_text(97, plugs_on, None), True)
+    assert b.message_for(power(True, announced=False), 97, plugs_on) == (
+        b.power_off_text(97, plugs_on, None), ["power_off", "plugs_on"] if plugs_on else ["power_off"], True)
 
 
 def test_unannounced_power_off_says_how_long_the_power_was_on():
     assert b.message_for(power(True, announced=False, lasted_seconds=19800), 97, [BOILER]) == (
-        b.power_off_text(97, [BOILER], 19800), True)
+        b.power_off_text(97, [BOILER], 19800), ["power_off", "plugs_on"], True)
 
 
 @pytest.mark.parametrize("plugs_on", [[], [BOILER, DRYER]])
 def test_unannounced_power_back_ignores_the_plugs(plugs_on):
     assert b.message_for(power(False, announced=False, lasted_seconds=8100), 84, plugs_on) == (
-        b.power_back_text(84, 8100), True)
+        b.power_back_text(84, 8100), ["power_back"], True)
 
 
 @pytest.mark.parametrize("plugs_on", [[BOILER], [DRYER], [BOILER, DRYER]])
 def test_after_the_announcement_only_the_plugs_on_the_battery(plugs_on):
-    assert b.message_for(power(True), 95, plugs_on) == (b.alert_text(plugs_on, 95), False)
+    assert b.message_for(power(True), 95, plugs_on) == (b.alert_text(plugs_on, 95), ["plugs_on"], False)
 
 
 def test_nothing_to_say_on_the_battery_with_everything_off():
-    assert b.message_for(power(True), 95, []) == (None, False)
+    assert b.message_for(power(True), 95, []) == (None, [], False)
 
 
 @pytest.mark.parametrize("plugs_on", [[], [BOILER, DRYER]])
 def test_nothing_to_say_on_the_grid(plugs_on):
-    assert b.message_for(power(False), 95, plugs_on) == (None, False)
+    assert b.message_for(power(False), 95, plugs_on) == (None, [], False)
 
 
 # --- load_state ---------------------------------------------------------------------------------

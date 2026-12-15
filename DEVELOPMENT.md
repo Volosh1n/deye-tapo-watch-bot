@@ -70,7 +70,7 @@ How much to check depends on what changed:
 
 ```bash
 ./venv/bin/python -m coverage run -m pytest tests -q && ./venv/bin/python -m coverage report
-./venv/bin/python tests/mutants.py            # all breakages, ~90 s
+./venv/bin/python tests/mutants.py            # all breakages, ~3 min
 ./venv/bin/python tests/mutants.py reminder   # only those with this word in the name
 ```
 

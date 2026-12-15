@@ -16,7 +16,29 @@
 # broken: the bot says so in Telegram at once and on the last line of every message after it, and reads no plug
 # until it is fixed. The station is watched all the same.
 #
+# How the messages come, optional: [notifications] below. Each kind of message has a level:
+#   critical  with a sound, at any hour
+#   normal    with a sound, but silently in the quiet hours
+#   quiet     always silently
+#   off       not at all
+# Without quiet_hours, normal always comes with a sound. A mistake in [notifications] doesn't stop the plugs: the
+# bot says so in Telegram, and until it is fixed the messages come as by default, without quiet hours.
+#
 # Uncomment and edit:
+
+# [notifications]
+# quiet_hours = { from = "01:00", to = "09:00" }   # "HH:MM", local time; across midnight is fine: 23:00–07:00
+
+# [notifications.levels]   # the defaults; uncomment only what you change
+# plugs_on = "critical"     # a plug on while the home runs on the battery; can't be "off"
+# power_off = "normal"      # the power is off, or off again
+# power_back = "normal"     # the power is back
+# battery_low = "normal"    # the battery running down to 50, 40, 30, 20, 10, 5%
+# unreachable = "normal"    # the Deye or a plug unreachable for 3 hours
+# grid_voltage = "normal"   # the station on the battery though the grid has voltage: the switch and the return
+# grid_voltage_reminder = "quiet"   # the reminders every 15 minutes while it stays so
+# charged = "quiet"         # charged to 100%
+# day_summary = "quiet"     # the summary of the day
 
 # [[plugs]]
 # key = "water_heater"

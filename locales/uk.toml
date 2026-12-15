@@ -62,3 +62,7 @@ config_broken = """
 {problem}
 За станцією стежу як завжди."""
 config_broken_note = "⚠️ config.toml зламаний — розетки не перевіряю"
+notifications_broken = """
+⚠️ Розділ [notifications] у config.toml зламаний:
+{problem}
+Доки його не виправиш, повідомлення приходять як за замовчуванням, без тихих годин. Розетки перевіряю як завжди."""

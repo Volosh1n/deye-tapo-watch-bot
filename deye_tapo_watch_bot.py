@@ -8,7 +8,8 @@ Device IPs can't be pinned in the router, so a device that can't be read at its 
 on the network in the same check (the logger by its serial number, a plug by its name) and its new IP
 is kept in state.json. Errors are logged and the job stays silent, except for a daily notice about
 a device that has been unreachable for hours and for a broken config.toml, said at once and then on the last
-line of every message until it is fixed.
+line of every message until it is fixed. Which messages come with a sound, which silently and which not at all,
+and the quiet hours, are in [notifications] of config.toml (DEFAULT_LEVELS without it).
 
 The messages are in English (locales/en.toml) unless TEXTS_FILE in .env names a file of other texts; what that
 file lacks or gets wrong stays English, and that is said at once, in English.
@@ -75,6 +76,34 @@ class Plug:
 PLUG_SETTINGS = ("key", "tapo_name", "name", "name_to_turn_off", "is_on")
 REQUIRED_PLUG_SETTINGS = ("key", "tapo_name", "name")
 PLUG_KEY = re.compile(r"[a-z][a-z0-9_]*")
+
+# How a message comes, from the highest level down: critical always with a sound; normal with a sound, but silently
+# in the quiet hours; quiet always silently; off not at all (it counts as sent all the same).
+LEVELS = ("critical", "normal", "quiet", "off")
+# The kinds of messages and their levels, unless [notifications.levels] in config.toml says otherwise.
+DEFAULT_LEVELS = {
+    "plugs_on": "critical",  # a plug on while the home runs on the battery; can't be off
+    "power_off": "normal",  # the power is off, or off again
+    "power_back": "normal",  # the power is back, or back while the station still waits
+    "battery_low": "normal",  # the battery running down to a level of LOW_SOC_LEVELS
+    "unreachable": "normal",  # the Deye or a plug unreachable for hours
+    "grid_voltage": "normal",  # the station on the battery though the grid has voltage: the switch and the return
+    "grid_voltage_reminder": "quiet",  # the reminders while it stays so
+    "charged": "quiet",  # charged to 100%
+    "day_summary": "quiet",  # the summary of the day
+}
+QUIET_HOURS_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")  # "HH:MM"
+
+
+@dataclass(frozen=True)
+class Notifications:
+    """[notifications] of config.toml: the level of each kind of message (DEFAULT_LEVELS), and the quiet hours as
+    (from, to) in minutes after the local midnight, from in them and to not; None: no quiet hours."""
+    levels: dict
+    quiet_hours: tuple | None = None
+
+
+DEFAULT_NOTIFICATIONS = Notifications(DEFAULT_LEVELS)
 
 ENV_FILE = Path(__file__).with_name(".env")
 CONFIG_FILE = Path(__file__).with_name("config.toml")
@@ -163,19 +192,71 @@ class ConfigError(Exception):
 
 
 def parse_config(text):
-    """The plugs in config.toml, in its order. Each [[plugs]] table has key, tapo_name and name, and, where the
-    words differ from name and is_on of the texts, name_to_turn_off and is_on. No plugs at all is fine.
+    """(plugs, notifications, what is wrong with [notifications] or None) from config.toml.
 
-    Anything else is an error rather than ignored: a typo would otherwise drop a plug or a word without a sign.
+    Anything not as described in parse_plugs and parse_notifications is an error rather than ignored: a typo would
+    otherwise drop a plug or a word without a sign. A broken file or [[plugs]] raises ConfigError. A broken
+    [notifications] leaves the plugs be, so a mistake in the hours doesn't stop the alerts: the messages then come
+    as by default, without quiet hours.
     """
     try:
         config = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"not valid TOML: {exc}") from None
-    unknown = sorted(config.keys() - {"plugs"})
+    unknown = sorted(config.keys() - {"plugs", "notifications"})
     if unknown:
         raise ConfigError(f"unknown setting {unknown[0]!r}")
-    tables = config.get("plugs", [])
+    plugs = parse_plugs(config.get("plugs", []))
+    try:
+        return plugs, parse_notifications(config.get("notifications", {})), None
+    except ConfigError as exc:
+        return plugs, DEFAULT_NOTIFICATIONS, str(exc)
+
+
+def parse_notifications(table):
+    """[notifications]: quiet_hours = { from = "HH:MM", to = "HH:MM" }, across midnight or not, and
+    [notifications.levels]: a kind of message of DEFAULT_LEVELS = its level of LEVELS. Both optional."""
+    if not isinstance(table, dict):
+        raise ConfigError("notifications must be a [notifications] table")
+    unknown = sorted(table.keys() - {"quiet_hours", "levels"})
+    if unknown:
+        raise ConfigError(f"[notifications]: unknown setting {unknown[0]!r}")
+    quiet_hours = None
+    if "quiet_hours" in table:
+        hours = table["quiet_hours"]
+        if not isinstance(hours, dict):
+            raise ConfigError('[notifications] quiet_hours must be like { from = "01:00", to = "09:00" }')
+        unknown = sorted(hours.keys() - {"from", "to"})
+        if unknown:
+            raise ConfigError(f"[notifications] quiet_hours: unknown setting {unknown[0]!r}")
+        minutes = []
+        for end in ("from", "to"):
+            if end not in hours:
+                raise ConfigError(f"[notifications] quiet_hours: no {end}")
+            match = isinstance(hours[end], str) and QUIET_HOURS_TIME.fullmatch(hours[end])
+            if not match:
+                raise ConfigError(f'[notifications] quiet_hours: {end} must be "HH:MM", like "01:00"')
+            minutes.append(int(match[1]) * 60 + int(match[2]))
+        if minutes[0] == minutes[1]:
+            raise ConfigError("[notifications] quiet_hours: from and to are the same time")
+        quiet_hours = tuple(minutes)
+    levels = table.get("levels", {})
+    if not isinstance(levels, dict):
+        raise ConfigError("[notifications] levels must be a [notifications.levels] table")
+    for kind, level in levels.items():
+        if kind not in DEFAULT_LEVELS:
+            raise ConfigError(f"[notifications.levels]: unknown kind of message {kind!r}")
+        if level not in LEVELS:
+            raise ConfigError(f'[notifications.levels] {kind} must be "critical", "normal", "quiet" or "off"')
+        if kind == "plugs_on" and level == "off":
+            raise ConfigError('[notifications.levels] plugs_on can\'t be "off": '
+                              "for no alerts about the plugs, remove the [[plugs]]")
+    return Notifications(DEFAULT_LEVELS | levels, quiet_hours)
+
+
+def parse_plugs(tables):
+    """The [[plugs]] tables, in their order. Each has key, tapo_name and name, and, where the words differ from
+    name and is_on of the texts, name_to_turn_off and is_on. No plugs at all is fine."""
     if not isinstance(tables, list) or not all(isinstance(table, dict) for table in tables):
         raise ConfigError("plugs must be [[plugs]] tables")
     plugs, used = [], {}
@@ -208,22 +289,27 @@ def parse_config(text):
 
 
 def load_config():
-    """(plugs, problem): the plugs from config.toml, none without the file; none and what is wrong with a broken
-    one. Read at every check, so a fix takes effect without a restart."""
+    """(plugs, notifications, problem, notifications problem) from config.toml: without the file, no plugs and the
+    default notifications; with a broken one, the same and what is wrong; with a broken [notifications], the plugs,
+    the default notifications and what is wrong with them. Read at every check, so an edit takes effect without
+    a restart."""
     try:
         text = CONFIG_FILE.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return [], None
+        return [], DEFAULT_NOTIFICATIONS, None, None
     except (OSError, UnicodeDecodeError) as exc:
-        return [], f"can't read it: {exc}"
+        return [], DEFAULT_NOTIFICATIONS, f"can't read it: {exc}", None
     try:
-        return parse_config(text), None
+        plugs, notifications, notifications_problem = parse_config(text)
     except ConfigError as exc:
-        return [], str(exc)
+        return [], DEFAULT_NOTIFICATIONS, str(exc), None
+    return plugs, notifications, None, notifications_problem
 
 
 # What is wrong with config.toml at this check, or None; every message then says the config is broken.
 config_problem = None
+# How the messages come at this check: [notifications] of config.toml, or the defaults.
+notifications = DEFAULT_NOTIFICATIONS
 
 
 def report_problem(state, section, problem, message):
@@ -387,11 +473,12 @@ def notify_if_long_unreachable(entry, text, **text_fields):
     if now - since < UNREACHABLE_NOTICE_AFTER or now - entry.get("notified_at", 0) < UNREACHABLE_NOTICE_EVERY:
         return
     try:
-        send_telegram(text.format(since=time.strftime("%d.%m %H:%M", time.localtime(since)), **text_fields))
+        delivered = deliver(text.format(since=time.strftime("%d.%m %H:%M", time.localtime(since)), **text_fields),
+                            ["unreachable"])
     except Exception as exc:
         log.error("telegram: %s", exc)
         return
-    log.info("unreachable notice sent")
+    log.info("unreachable notice sent" if delivered else "unreachable notice not sent: off in config.toml")
     entry["notified_at"] = now
 
 
@@ -449,10 +536,14 @@ def grid_voltage_phrase(voltage):
     return t("volts", voltage=voltage)
 
 
+def left_live_grid(voltage):
+    """Whether the switch to the battery at this grid voltage was the station's own: the grid still had voltage."""
+    return voltage is not None and voltage > LIVE_GRID_VOLTAGE
+
+
 def power_off_text(soc, plugs_on, grid_seconds, voltage=None):
     """A line each: what happened, what to turn off, the grid voltage, the charge, how long the power was on."""
-    # The grid still has voltage: the station has left it on its own.
-    live = voltage is not None and voltage > LIVE_GRID_VOLTAGE
+    live = left_live_grid(voltage)
     lines = [t("station_left_live_grid") if live else t("power_off")]
     if plugs_on:
         plugs_are_on, to_turn_off = plugs_on_phrases(plugs_on)
@@ -493,14 +584,42 @@ def send_telegram(text, silent=False, at=None, config_note=True):
         raise RuntimeError("the message reached no chat")
 
 
-def sent(text, silent=False, at=None, config_note=True):
-    """send_telegram that logs instead of raising; return whether anybody got the message."""
+def level_of(kinds):
+    """The level of a message about these kinds of things (DEFAULT_LEVELS): the highest of theirs in config.toml;
+    normal for a message of no kind (a broken file)."""
+    return min((notifications.levels[kind] for kind in kinds), key=LEVELS.index, default="normal")
+
+
+def in_quiet_hours(seconds):
+    """Whether this moment falls in the quiet hours of config.toml, in local time."""
+    if notifications.quiet_hours is None:
+        return False
+    start, end = notifications.quiet_hours
+    local = time.localtime(seconds)
+    minute = local.tm_hour * 60 + local.tm_min
+    return start <= minute < end if start < end else start <= minute or minute < end
+
+
+def deliver(text, kinds, at=None, config_note=True):
+    """send_telegram at the level of these kinds of message (level_of): with a sound or without it, or not at all
+    when the level is off; return whether it was sent. The quiet hours go by the time of sending, not by at."""
+    level = level_of(kinds)
+    if level == "off":
+        return False
+    silent = level == "quiet" or (level == "normal" and in_quiet_hours(time.time()))
+    send_telegram(text, silent, at, config_note)
+    return True
+
+
+def sent(text, *kinds, at=None, config_note=True):
+    """deliver() that logs instead of raising; return whether the message is done with: anybody got it, or its
+    level is off, so it isn't tried again."""
     try:
-        send_telegram(text, silent, at, config_note)
+        delivered = deliver(text, kinds, at, config_note)
     except Exception as exc:
         log.error("telegram: %s", exc)
         return False
-    log.info("sent: %s", text.replace("\n", " | "))
+    log.info("sent: %s" if delivered else "not sent, off in config.toml: %s", text.replace("\n", " | "))
     return True
 
 
@@ -610,16 +729,17 @@ def grid_lost_text(soc, on_battery_seconds):
 
 
 def grid_change_text_due(power, soc):
-    """The text of the grid change to announce now, or None; it waits for the switch to the battery itself."""
+    """(text, kind) of the grid change to announce now, or (None, None); it waits for the switch to the battery
+    itself."""
     change = power.get("grid_change")
     if not change or change["announced"] or not power["announced"]:
-        return None
+        return None, None
     if change["live"]:
-        return grid_back_text(change["voltage"])
+        return grid_back_text(change["voltage"]), "power_back"
     if change["since"] == power.get("light_off_since"):  # the grid went dead after the station left it live
         since = power["since"]
-        return grid_lost_text(soc, None if since is None else change["since"] - since)
-    return grid_gone_again_text(soc)
+        return grid_lost_text(soc, None if since is None else change["since"] - since), "power_off"
+    return grid_gone_again_text(soc), "power_off"
 
 
 def update_low_battery(power, soc):
@@ -669,14 +789,23 @@ def still_on_battery_text(soc, voltage, seconds):
 
 
 def message_for(power, soc, plugs_on):
-    """Return (text, announces_switch): the power switch first, then plugs left on while on the battery."""
+    """Return (text, its kinds, announces_switch): the power switch first, then plugs left on while on the battery.
+
+    The switch to the battery with plugs on is about both, so it comes at the higher level of the two; if that
+    switch is off in config.toml, the message says only what to turn off, as the later alerts do.
+    """
     if not power["announced"]:
         if power["on_battery"]:
-            return power_off_text(soc, plugs_on, power["lasted_seconds"], power["voltage"]), True
-        return power_back_text(soc, power["lasted_seconds"], power["voltage"], power["grid_live"]), True
+            kind = "grid_voltage" if left_live_grid(power["voltage"]) else "power_off"
+            if plugs_on and level_of([kind]) == "off":
+                return alert_text(plugs_on, soc), ["plugs_on"], True
+            return (power_off_text(soc, plugs_on, power["lasted_seconds"], power["voltage"]),
+                    [kind, "plugs_on"] if plugs_on else [kind], True)
+        kind = "grid_voltage" if power["grid_live"] else "power_back"
+        return power_back_text(soc, power["lasted_seconds"], power["voltage"], power["grid_live"]), [kind], True
     if power["on_battery"] and plugs_on:
-        return alert_text(plugs_on, soc), False
-    return None, False
+        return alert_text(plugs_on, soc), ["plugs_on"], False
+    return None, [], False
 
 
 def update_battery(state, soc):
@@ -861,7 +990,7 @@ def send_day_summaries(state, now, deye_answered):
         if readings is None:
             readings = read_log_since(midnight_after(day - timedelta(days=1)) - DAY_GAP)
         totals = day_totals(readings, day)
-        if totals and not sent(day_summary_text(totals), silent=True):
+        if totals and not sent(day_summary_text(totals), "day_summary"):
             return
         summary["next"] = (day + timedelta(days=1)).isoformat()
 
@@ -892,6 +1021,7 @@ STATE_SHAPE = {
     "day": {"next": iso_date},  # the first day whose summary is not yet sent
     "deye": DEVICE_SHAPE,
     "config": {"problem": str},  # the broken config.toml already said in Telegram
+    "notifications": {"problem": str},  # the broken [notifications] of config.toml already said in Telegram
     "texts": {"problem": str},  # the broken texts file already said in Telegram
 }  # and a DEVICE_SHAPE section for each plug in config.toml
 
@@ -921,7 +1051,7 @@ def load_state():
     if not isinstance(state, dict):
         log.warning("state.json is not a JSON object, starting afresh")
         return {}
-    plugs, _ = load_config()
+    plugs = load_config()[0]
     for section, shape in (STATE_SHAPE | {plug.key: DEVICE_SHAPE for plug in plugs}).items():
         if section in state and not fits(state[section], shape):
             log.warning("state.json: %s is not as expected, starting it afresh: %s", section, state[section])
@@ -973,8 +1103,8 @@ def main():
 
 
 def check_and_notify(state):
-    global config_problem
-    plugs, config_problem = load_config()
+    global config_problem, notifications
+    plugs, notifications, config_problem, notifications_problem = load_config()
     # Logged at every check; said in Telegram once per problem.
     if texts_problem is not None:
         log.warning("texts: %s", texts_problem)
@@ -982,6 +1112,9 @@ def check_and_notify(state):
     if config_problem is not None:
         log.error("config.toml: %s", config_problem)
     report_problem(state, "config", config_problem, texts["config_broken"])
+    if notifications_problem is not None:
+        log.error("config.toml: %s", notifications_problem)
+    report_problem(state, "notifications", notifications_problem, texts["notifications_broken"])
     # All devices are checked every run, so an unreachable plug is noticed between outages too.
     deye = check(state, "deye", read_deye, search_deye, texts["deye_unreachable"], unwatched=unwatched_plugs(plugs))
     read_at = time.time()
@@ -1008,21 +1141,22 @@ def check_and_notify(state):
         power = update_power(state, grid_status == GRID_STATUS_OFF_GRID, grid_voltage)
         # An unannounced switch, grid change, low battery, reminder or full charge is retried on the next run.
         # A switch or grid change message shows the time of the check that saw it, however late it goes out.
-        grid_change_text = grid_change_text_due(power, soc)
-        if grid_change_text and sent(grid_change_text, at=power["grid_change"]["since"]):
+        grid_change_text, grid_change_kind = grid_change_text_due(power, soc)
+        if grid_change_text and sent(grid_change_text, grid_change_kind, at=power["grid_change"]["since"]):
             power["grid_change"]["announced"] = True
-        text, announces_switch = message_for(power, soc, plugs_on)
-        if text and sent(text, at=power["since"] if announces_switch else None) and announces_switch:
+        text, kinds, announces_switch = message_for(power, soc, plugs_on)
+        if text and sent(text, *kinds, at=power["since"] if announces_switch else None) and announces_switch:
             power["announced"] = True
         update_low_battery(power, soc)
         low = power.get("low")
-        if low and not low["announced"] and sent(low_battery_text(low)):
+        if low and not low["announced"] and sent(low_battery_text(low), "battery_low"):
             low["announced"] = True
         reminder = live_grid_reminder_due(power)
-        if reminder and sent(still_on_battery_text(soc, round(grid_voltage), time.time() - power["since"]), silent=True):
+        if reminder and sent(still_on_battery_text(soc, round(grid_voltage), time.time() - power["since"]),
+                             "grid_voltage_reminder"):
             power["reminded"] = reminder
         battery = update_battery(state, soc)
-        if "charged" in battery and sent(charged_text(battery["charged"]), silent=True):
+        if "charged" in battery and sent(charged_text(battery["charged"]), "charged"):
             del battery["charged"]
 
     send_day_summaries(state, read_at, deye is not None)

@@ -53,7 +53,8 @@ changes them, and an update of the bot leaves them as they are.
   (`TEXTS_FILE`). The first `./install.sh` makes it from `.env.example`, readable by you only: keep it so, it
   holds a password and the token. A change takes effect after `sudo systemctl restart deye_tapo_watch_bot`.
 - `config.toml`, optional: the Tapo plugs to watch, any number, each with its name in the Tapo app and in the
-  messages ([below](#the-plugs-configtoml)). No secrets in it. Make it by copying `config.example.toml`; without
+  messages ([below](#the-plugs-configtoml)), and how the messages come: with a sound or not, the quiet hours
+  ([below](#sound-and-quiet-hours-configtoml)). No secrets in it. Make it by copying `config.example.toml`; without
   it the bot watches the station only. A change takes effect at the next check, no restart needed.
 
 Why two files: `.env` holds single values (`KEY=value`), while the plugs are a list with several settings for each
@@ -70,7 +71,7 @@ Each plug is a `[[plugs]]` table:
 
 | Key | Required | What |
 |---|---|---|
-| `key` | yes | A short name for `state.json` and the log: lowercase Latin letters, digits and `_`, from a letter on (`water_heater`). Not `power`, `battery`, `day`, `deye`, `config` or `texts`: those are the bot's own. |
+| `key` | yes | A short name for `state.json` and the log: lowercase Latin letters, digits and `_`, from a letter on (`water_heater`). Not `power`, `battery`, `day`, `deye`, `config`, `notifications` or `texts`: those are the bot's own. |
 | `tapo_name` | yes | The plug's name in the Tapo app, exactly: the same capitals and spaces, and no look-alike letters (a Cyrillic «а» is not a Latin "a"). |
 | `name` | yes | How the messages call the appliance: "*The water heater* is on". |
 | `name_to_turn_off` | no | The form after "turn off", where the language changes the word: "вимкни *сушарку*". By default, `name`. |
@@ -117,6 +118,24 @@ name = "пральна машина"
 name_to_turn_off = "пральну машину"
 is_on = "увімкнена"                  # пральна машина увімкнена — вимкни пральну машину
 ```
+
+## Sound and quiet hours: config.toml
+
+Optional too. Without `[notifications]` in `config.toml` the messages come at their default levels and there are no
+quiet hours: the levels, the kinds of messages and their defaults are in
+[README.md](README.md#sound-and-quiet-hours). In `[notifications.levels]` give only what you change:
+
+```toml
+[notifications]
+quiet_hours = { from = "01:00", to = "09:00" }   # "HH:MM", the Pi's local time; 23:00–07:00 works too
+
+[notifications.levels]
+day_summary = "off"         # no summary at midnight
+battery_low = "critical"    # the battery running down rings at night too
+```
+
+The file is read at every check, so a change needs no restart. A mistake in this section doesn't stop the plugs:
+the bot says what is wrong, and until it is fixed the messages come as by default, without quiet hours.
 
 ## The language of the messages
 

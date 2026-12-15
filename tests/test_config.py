@@ -74,23 +74,23 @@ def no_tapo_account(monkeypatch):
 # --- reading config.toml ------------------------------------------------------------------------
 
 def test_the_plugs_and_their_words_come_from_config_toml():
-    boiler, dryer = b.parse_config(CONFIG)
+    boiler, dryer = b.parse_config(CONFIG)[0]
     assert boiler == b.Plug("boiler", "Water heater", "the water heater", "the water heater", None)  # the defaults: is_on of the texts
     assert dryer == b.Plug("dryer", "Laundry dryer", "the laundry dryer", "the dryer", "is running")
 
 
 def test_any_number_of_plugs_in_the_order_of_config_toml():
-    assert [p.key for p in b.parse_config(KETTLE + "\n" + CONFIG)] == ["kettle", "boiler", "dryer"]
+    assert [p.key for p in b.parse_config(KETTLE + "\n" + CONFIG)[0]] == ["kettle", "boiler", "dryer"]
 
 
 def test_a_name_keeps_its_capitals():
-    (washer,) = b.parse_config(plug(key="washer", tapo_name="Washer", name="LG washer"))
+    (washer,) = b.parse_config(plug(key="washer", tapo_name="Washer", name="LG washer"))[0]
     assert b.plugs_on_phrases([washer]) == ("LG washer is on", "LG washer")
 
 
 @pytest.mark.parametrize("text", ["", "# no plugs yet\n", "plugs = []\n"])
 def test_a_config_without_plugs_is_fine(text):
-    assert b.parse_config(text) == []
+    assert b.parse_config(text) == ([], b.DEFAULT_NOTIFICATIONS, None)
 
 
 @pytest.mark.parametrize("text, problem", [
@@ -110,7 +110,7 @@ def test_a_config_without_plugs_is_fine(text):
     (plug(key="water heater"), "#1: key must be lowercase Latin letters, digits and _"),
     (plug(key="сушарка"), "#1: key must be lowercase Latin letters, digits and _"),
     (plug(key="2nd_boiler"), "#1: key must be lowercase Latin letters, digits and _"),
-    *[(plug(key=key), f"#1: key '{key}' is taken by the bot itself") for key in ("deye", "power", "battery", "day", "config", "texts")],
+    *[(plug(key=key), f"#1: key '{key}' is taken by the bot itself") for key in ("deye", "power", "battery", "day", "config", "notifications", "texts")],
     (plug() + plug(tapo_name="Another heater"), "#2: key 'boiler' is already used by #1"),
     (plug() + plug(key="kettle"), "#2: tapo_name 'Water heater' is already used by #1"),
 ])
