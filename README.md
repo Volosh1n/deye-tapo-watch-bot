@@ -57,7 +57,7 @@ and the "announced" mark are kept in `state.json` → `power`; at each switch th
 After an outage the station takes the grid back only a minute or two after its voltage returns (in the real logs all
 37 returns took 1–2 checks). So the first check that sees voltage on the grid while the station is still on the
 battery says the light is back: "💡 Power is back, the station will take the grid in 1–2 min" and the voltage
-(outside the norm, 207–253 V, it promises nothing: "…the station stays on the battery for now"). The usual
+(outside the norm, see below, it promises nothing: "…the station stays on the battery for now"). The usual
 power-back message follows when the station takes the grid. If the voltage goes away again before that, the bot says
 "🔌 Power is off again, the home runs on the battery" with the charge, and the next return is announced again. The
 plug alerts go on while the station waits: it is still on the battery. These messages go as `power_back` and
@@ -70,8 +70,9 @@ The station can also go to the battery on its own while the grid is up, when it 
 (it did so several times in the real logs). Register 150 measures the voltage on the grid side even on the battery:
 ~5 V without power, 180 V and more with it. So the bot looks at the voltage at the switch, and if it is above
 50 V (`LIVE_GRID_VOLTAGE`), it says not that the power went off but that the station went to the battery while
-the grid had voltage, and what voltage. The norm is 230 V ±10% (`GRID_NORM_VOLTAGE`); a voltage outside it is
-marked. It is a reading, not the bot's guess, but taken once a minute: a spike between checks is not seen
+the grid had voltage, and what voltage. The norm is the voltage range the station takes the grid back in after it
+left it: `[grid]` in `config.toml`, copied from the station's settings ([SETUP.md](SETUP.md#the-grid-voltage-configtoml)),
+or 186–253 V without it (`DEFAULT_RECONNECT_VOLTAGE`); a voltage outside it is marked. It is a reading, not the bot's guess, but taken once a minute: a spike between checks is not seen
 (once the bot found the station on the battery at 240 V, and a minute later it was 254 V).
 If the grid had voltage all the time the station was on the battery, on the return the bot says the station is
 back on the grid, with the voltage and how long it was on the battery; charge messages then also say how long
@@ -177,7 +178,8 @@ or texts file are `normal` and can't be changed.
 A broken `[notifications]` (an unknown kind or level, a time not as "HH:MM", `plugs_on = "off"`) doesn't stop the
 bot or the plugs: it says at once what is wrong, and until it is fixed the messages come as by default, without
 quiet hours. The problem is said again if it changes, or comes back after a fix. State: `state.json` →
-`notifications`.
+`notifications`. A broken `[grid]` is the same: said at once, and until it is fixed the norm is 186–253 V. State:
+`state.json` → `grid`.
 
 ### A slow Telegram
 

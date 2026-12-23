@@ -90,7 +90,7 @@ def test_a_name_keeps_its_capitals():
 
 @pytest.mark.parametrize("text", ["", "# no plugs yet\n", "plugs = []\n"])
 def test_a_config_without_plugs_is_fine(text):
-    assert b.parse_config(text) == ([], b.DEFAULT_NOTIFICATIONS, None)
+    assert b.parse_config(text) == ([], b.DEFAULT_NOTIFICATIONS, b.DEFAULT_RECONNECT_VOLTAGE, {})
 
 
 @pytest.mark.parametrize("text, problem", [
@@ -110,7 +110,7 @@ def test_a_config_without_plugs_is_fine(text):
     (plug(key="water heater"), "#1: key must be lowercase Latin letters, digits and _"),
     (plug(key="сушарка"), "#1: key must be lowercase Latin letters, digits and _"),
     (plug(key="2nd_boiler"), "#1: key must be lowercase Latin letters, digits and _"),
-    *[(plug(key=key), f"#1: key '{key}' is taken by the bot itself") for key in ("deye", "power", "battery", "day", "config", "notifications", "texts")],
+    *[(plug(key=key), f"#1: key '{key}' is taken by the bot itself") for key in ("deye", "power", "battery", "day", "config", "notifications", "grid", "texts")],
     (plug() + plug(tapo_name="Another heater"), "#2: key 'boiler' is already used by #1"),
     (plug() + plug(key="kettle"), "#2: tapo_name 'Water heater' is already used by #1"),
 ])

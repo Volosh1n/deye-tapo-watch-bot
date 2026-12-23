@@ -140,6 +140,7 @@ def isolated(monkeypatch, tmp_path, temporary_folder):
     monkeypatch.setattr(deye_tapo_watch_bot, "CONFIG_FILE", config_file)
     monkeypatch.setattr(deye_tapo_watch_bot, "config_problem", None)  # set by each check
     monkeypatch.setattr(deye_tapo_watch_bot, "notifications", deye_tapo_watch_bot.DEFAULT_NOTIFICATIONS)  # and this
+    monkeypatch.setattr(deye_tapo_watch_bot, "reconnect_voltage", deye_tapo_watch_bot.DEFAULT_RECONNECT_VOLTAGE)  # and this
     # Each check loads the texts anew; these are for the tests that build a message without a check.
     monkeypatch.setattr(deye_tapo_watch_bot, "texts", ENGLISH)
     monkeypatch.setattr(deye_tapo_watch_bot, "texts_problem", None)

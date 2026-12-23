@@ -68,3 +68,7 @@ notifications_broken = """
 ⚠️ [notifications] in config.toml is broken:
 {problem}
 Until it is fixed, the messages come as by default, without quiet hours. The plugs are checked as usual."""
+grid_broken = """
+⚠️ [grid] in config.toml is broken:
+{problem}
+Until it is fixed, the grid voltage is compared with the default reconnect voltage. Everything else works as usual."""

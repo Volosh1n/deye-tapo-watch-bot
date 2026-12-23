@@ -84,23 +84,43 @@ def test_power_back_text_when_the_outage_start_is_unknown():
 # --- the station leaving a live grid ------------------------------------------------------------
 
 @pytest.mark.parametrize("voltage, phrase", [
-    (259, "259 V, above the norm (207–253 V)"),
-    (254, "254 V, above the norm (207–253 V)"),
+    (259, "259 V, above the norm (186–253 V)"),
+    (254, "254 V, above the norm (186–253 V)"),
     (253, "253 V"),
     (240, "240 V"),
-    (207, "207 V"),
-    (206, "206 V, below the norm (207–253 V)"),
-    (195, "195 V, below the norm (207–253 V)"),
+    (195, "195 V"),
+    (186, "186 V"),
+    (185, "185 V, below the norm (186–253 V)"),
+    (170, "170 V, below the norm (186–253 V)"),
 ])
 def test_grid_voltage_phrase_compares_with_the_norm(voltage, phrase):
     assert b.grid_voltage_phrase(voltage) == phrase
+
+
+@pytest.mark.parametrize("voltage, phrase", [
+    (288, "288 V, above the norm (195.5–287.5 V)"),
+    (287, "287 V"),
+    (254, "254 V"),
+    (196, "196 V"),
+    (195, "195 V, below the norm (195.5–287.5 V)"),
+])
+def test_the_norm_is_the_reconnect_voltage_of_config_toml(monkeypatch, voltage, phrase):
+    monkeypatch.setattr(b, "reconnect_voltage", (195.5, 287.5))
+    assert b.grid_voltage_phrase(voltage) == phrase
+    takes = "will take the grid in 1–2 min" if phrase.endswith(" V") else "stays on the battery for now"
+    assert b.grid_back_text(voltage) == f"💡 Power is back, the station {takes}\nVoltage: {phrase}"
+
+
+def test_whole_volts_of_config_toml_are_shown_without_a_fraction(monkeypatch):
+    monkeypatch.setattr(b, "reconnect_voltage", (190.0, 255.0))
+    assert b.grid_voltage_phrase(256) == "256 V, above the norm (190–255 V)"
 
 
 def test_power_off_text_with_the_grid_live_says_so_with_its_voltage():
     assert b.power_off_text(99, [BOILER], 14 * 60, 259) == (
         "⚡ The station went to the battery, though the grid has voltage\n"
         "⚠️ The water heater is on — turn off the water heater!\n"
-        "Voltage: 259 V, above the norm (207–253 V)\n"
+        "Voltage: 259 V, above the norm (186–253 V)\n"
         "Charge: 99%\n"
         "Power was on for 14 min")
 
@@ -131,23 +151,23 @@ def test_power_back_text_after_the_grid_stayed_live_with_the_switch_time_unknown
 
 @pytest.mark.parametrize("voltage, phrase", [
     (231, "231 V"),
-    (206, "206 V, below the norm (207–253 V)"),
-    (258, "258 V, above the norm (207–253 V)"),
+    (185, "185 V, below the norm (186–253 V)"),
+    (258, "258 V, above the norm (186–253 V)"),
 ])
 def test_power_back_text_after_the_grid_went_dead_gives_the_voltage_at_the_switch(voltage, phrase):
     assert b.power_back_text(30, 3900, voltage, grid_stayed_live=False) == (
         f"💡 Power is back!\nVoltage: {phrase}\nCharge: 30%\nPower was off for 1 h 5 min")
 
 
-@pytest.mark.parametrize("voltage", [207, 230, 253])
+@pytest.mark.parametrize("voltage", [186, 230, 253])
 def test_grid_back_text_within_the_norm_says_the_station_takes_the_grid_in_a_minute_or_two(voltage):
     assert b.grid_back_text(voltage) == (
         f"💡 Power is back, the station will take the grid in 1–2 min\nVoltage: {voltage} V")
 
 
 @pytest.mark.parametrize("voltage, phrase", [
-    (206, "206 V, below the norm (207–253 V)"),
-    (254, "254 V, above the norm (207–253 V)"),
+    (185, "185 V, below the norm (186–253 V)"),
+    (254, "254 V, above the norm (186–253 V)"),
 ])
 def test_grid_back_text_outside_the_norm_promises_nothing(voltage, phrase):
     assert b.grid_back_text(voltage) == f"💡 Power is back, the station stays on the battery for now\nVoltage: {phrase}"
@@ -172,8 +192,8 @@ def test_low_battery_text_with_the_grid_live_says_how_long_the_station_has_been_
 
 
 @pytest.mark.parametrize("voltage, phrase", [
-    (261, "261 V, above the norm (207–253 V)"),
-    (195, "195 V, below the norm (207–253 V)"),
+    (261, "261 V, above the norm (186–253 V)"),
+    (180, "180 V, below the norm (186–253 V)"),
     (250, "250 V"),
 ])
 def test_still_on_battery_text_gives_the_voltage_now_the_charge_and_how_long(voltage, phrase):

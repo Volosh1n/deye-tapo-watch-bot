@@ -137,6 +137,23 @@ battery_low = "critical"    # the battery running down rings at night too
 The file is read at every check, so a change needs no restart. A mistake in this section doesn't stop the plugs:
 the bot says what is wrong, and until it is fixed the messages come as by default, without quiet hours.
 
+## The grid voltage: config.toml
+
+Optional too. The messages mark a grid voltage outside the range the station takes the grid back in after it left
+it, and when the light comes back while the station is still on the battery, the bot promises the station takes the
+grid in a minute or two only at a voltage in that range. Without `[grid]` it is 186–253 V. For your station's own,
+look on its screen: Grid Setting, the page Grid Set2 ("Grid Setting/Connect"), the block "Reconnect after trip",
+Low voltage and High voltage:
+
+```toml
+[grid]
+reconnect_voltage = { low = 186.0, high = 253.0 }   # volts, as on that page
+```
+
+Only these two are needed: the other voltages there ("Normal connect", and those of the next pages) are not read.
+If you change them on the station, change them here too. A mistake in this section doesn't stop the plugs: the bot
+says what is wrong, and until it is fixed the range is 186–253 V.
+
 ## The language of the messages
 
 The messages are in English, from `locales/en.toml`. Ukrainian comes with the bot too; to have it, add to `.env`:

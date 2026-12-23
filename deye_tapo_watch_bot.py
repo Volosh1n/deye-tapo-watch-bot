@@ -18,6 +18,7 @@ import asyncio
 import gzip
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -58,7 +59,10 @@ FULL_SOC = 100
 LOW_SOC_LEVELS = (50, 40, 30, 20, 10, 5)  # on the battery, running down to each is announced once per outage
 # The grid voltage is read on the grid side: ~5 V with the grid gone, 180 V and more with it live.
 LIVE_GRID_VOLTAGE = 50
-GRID_NORM_VOLTAGE = (207, 253)  # 230 V ±10%
+# After an outage the station takes the grid back only at a voltage between these, unless [grid] in config.toml
+# says otherwise: on the Deye's screen, Grid Setting, page Grid Set2 ("Grid Setting/Connect"), the block
+# "Reconnect after trip", Low voltage and High voltage. A voltage outside them is marked in the messages.
+DEFAULT_RECONNECT_VOLTAGE = (186, 253)
 LIVE_GRID_REMINDER_EVERY = 15 * MINUTE  # on the battery while the grid has voltage, a silent reminder this often
 DAY_GAP = 5 * MINUTE  # longer between two readings of the Deye, what the light did meanwhile is unknown
 
@@ -192,25 +196,31 @@ class ConfigError(Exception):
 
 
 def parse_config(text):
-    """(plugs, notifications, what is wrong with [notifications] or None) from config.toml.
+    """(plugs, notifications, reconnect voltage, {a broken section: what is wrong with it}) from config.toml.
 
-    Anything not as described in parse_plugs and parse_notifications is an error rather than ignored: a typo would
-    otherwise drop a plug or a word without a sign. A broken file or [[plugs]] raises ConfigError. A broken
-    [notifications] leaves the plugs be, so a mistake in the hours doesn't stop the alerts: the messages then come
-    as by default, without quiet hours.
+    Anything not as described in parse_plugs, parse_notifications and parse_grid is an error rather than ignored: a
+    typo would otherwise drop a plug or a word without a sign. A broken file or [[plugs]] raises ConfigError. A
+    broken [notifications] or [grid] leaves the plugs be, so a mistake in the hours doesn't stop the alerts: that
+    section is then as by default (the messages at their default levels, without quiet hours; the voltages of
+    DEFAULT_RECONNECT_VOLTAGE).
     """
     try:
         config = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"not valid TOML: {exc}") from None
-    unknown = sorted(config.keys() - {"plugs", "notifications"})
+    unknown = sorted(config.keys() - {"plugs", "notifications", "grid"})
     if unknown:
         raise ConfigError(f"unknown setting {unknown[0]!r}")
-    plugs = parse_plugs(config.get("plugs", []))
+    plugs, problems = parse_plugs(config.get("plugs", [])), {}
     try:
-        return plugs, parse_notifications(config.get("notifications", {})), None
+        notifications = parse_notifications(config.get("notifications", {}))
     except ConfigError as exc:
-        return plugs, DEFAULT_NOTIFICATIONS, str(exc)
+        notifications, problems["notifications"] = DEFAULT_NOTIFICATIONS, str(exc)
+    try:
+        voltage = parse_grid(config.get("grid", {}))
+    except ConfigError as exc:
+        voltage, problems["grid"] = DEFAULT_RECONNECT_VOLTAGE, str(exc)
+    return plugs, notifications, voltage, problems
 
 
 def parse_notifications(table):
@@ -254,6 +264,37 @@ def parse_notifications(table):
     return Notifications(DEFAULT_LEVELS | levels, quiet_hours)
 
 
+def parse_grid(table):
+    """[grid]: reconnect_voltage = { low = 186.0, high = 253.0 }, in volts, as in the station's settings
+    (DEFAULT_RECONNECT_VOLTAGE says where); optional. (low, high)."""
+    if not isinstance(table, dict):
+        raise ConfigError("grid must be a [grid] table")
+    unknown = sorted(table.keys() - {"reconnect_voltage"})
+    if unknown:
+        raise ConfigError(f"[grid]: unknown setting {unknown[0]!r}")
+    if "reconnect_voltage" not in table:
+        return DEFAULT_RECONNECT_VOLTAGE
+    voltage = table["reconnect_voltage"]
+    if not isinstance(voltage, dict):
+        raise ConfigError("[grid] reconnect_voltage must be like { low = 186.0, high = 253.0 }")
+    unknown = sorted(voltage.keys() - {"low", "high"})
+    if unknown:
+        raise ConfigError(f"[grid] reconnect_voltage: unknown setting {unknown[0]!r}")
+    for end in ("low", "high"):
+        if end not in voltage:
+            raise ConfigError(f"[grid] reconnect_voltage: no {end}")
+        value = voltage[end]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ConfigError(f"[grid] reconnect_voltage: {end} must be a number of volts, like 186.0")
+    low, high = voltage["low"], voltage["high"]
+    if low <= LIVE_GRID_VOLTAGE:
+        raise ConfigError(f"[grid] reconnect_voltage: low must be above {LIVE_GRID_VOLTAGE} V: "
+                          "up to that the grid counts as gone")
+    if high <= low:
+        raise ConfigError("[grid] reconnect_voltage: high must be above low")
+    return low, high
+
+
 def parse_plugs(tables):
     """The [[plugs]] tables, in their order. Each has key, tapo_name and name, and, where the words differ from
     name and is_on of the texts, name_to_turn_off and is_on. No plugs at all is fine."""
@@ -289,27 +330,30 @@ def parse_plugs(tables):
 
 
 def load_config():
-    """(plugs, notifications, problem, notifications problem) from config.toml: without the file, no plugs and the
-    default notifications; with a broken one, the same and what is wrong; with a broken [notifications], the plugs,
-    the default notifications and what is wrong with them. Read at every check, so an edit takes effect without
-    a restart."""
+    """(plugs, notifications, reconnect voltage, problem, {a broken section: its problem}) from config.toml: without
+    the file, no plugs and the defaults; with a broken one, the same and what is wrong; with a broken
+    [notifications] or [grid], the plugs, that section's defaults and what is wrong with it. Read at every check,
+    so an edit takes effect without a restart."""
     try:
         text = CONFIG_FILE.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return [], DEFAULT_NOTIFICATIONS, None, None
+        return [], DEFAULT_NOTIFICATIONS, DEFAULT_RECONNECT_VOLTAGE, None, {}
     except (OSError, UnicodeDecodeError) as exc:
-        return [], DEFAULT_NOTIFICATIONS, f"can't read it: {exc}", None
+        return [], DEFAULT_NOTIFICATIONS, DEFAULT_RECONNECT_VOLTAGE, f"can't read it: {exc}", {}
     try:
-        plugs, notifications, notifications_problem = parse_config(text)
+        plugs, notifications, voltage, problems = parse_config(text)
     except ConfigError as exc:
-        return [], DEFAULT_NOTIFICATIONS, str(exc), None
-    return plugs, notifications, None, notifications_problem
+        return [], DEFAULT_NOTIFICATIONS, DEFAULT_RECONNECT_VOLTAGE, str(exc), {}
+    return plugs, notifications, voltage, None, problems
 
 
 # What is wrong with config.toml at this check, or None; every message then says the config is broken.
 config_problem = None
 # How the messages come at this check: [notifications] of config.toml, or the defaults.
 notifications = DEFAULT_NOTIFICATIONS
+# (low, high): the voltages the station takes the grid back between, at this check: [grid] of config.toml, or the
+# default.
+reconnect_voltage = DEFAULT_RECONNECT_VOLTAGE
 
 
 def report_problem(state, section, problem, message):
@@ -527,12 +571,13 @@ def alert_text(plugs_on, soc):
 
 
 def grid_voltage_phrase(voltage):
-    """The voltage, and against the norm if outside it."""
-    low, high = GRID_NORM_VOLTAGE
+    """The voltage, and against the norm (the station's reconnect voltage) if outside it."""
+    low, high = reconnect_voltage
+    norm = {"low": f"{low:g}", "high": f"{high:g}"}  # 186.0 as 186, 287.5 as is
     if voltage > high:
-        return t("volts_above_norm", voltage=voltage, low=low, high=high)
+        return t("volts_above_norm", voltage=voltage, **norm)
     if voltage < low:
-        return t("volts_below_norm", voltage=voltage, low=low, high=high)
+        return t("volts_below_norm", voltage=voltage, **norm)
     return t("volts", voltage=voltage)
 
 
@@ -706,7 +751,7 @@ def note_grid_change(power, live, grid_voltage):
 
 def grid_back_text(voltage):
     """The grid has voltage again while the home is still on the battery."""
-    low, high = GRID_NORM_VOLTAGE
+    low, high = reconnect_voltage
     if low <= voltage <= high:
         # In the real logs the station took the grid back 1–2 checks after its voltage came
         # back, all 37 times.
@@ -1022,6 +1067,7 @@ STATE_SHAPE = {
     "deye": DEVICE_SHAPE,
     "config": {"problem": str},  # the broken config.toml already said in Telegram
     "notifications": {"problem": str},  # the broken [notifications] of config.toml already said in Telegram
+    "grid": {"problem": str},  # the broken [grid] of config.toml already said in Telegram
     "texts": {"problem": str},  # the broken texts file already said in Telegram
 }  # and a DEVICE_SHAPE section for each plug in config.toml
 
@@ -1103,8 +1149,8 @@ def main():
 
 
 def check_and_notify(state):
-    global config_problem, notifications
-    plugs, notifications, config_problem, notifications_problem = load_config()
+    global config_problem, notifications, reconnect_voltage
+    plugs, notifications, reconnect_voltage, config_problem, section_problems = load_config()
     # Logged at every check; said in Telegram once per problem.
     if texts_problem is not None:
         log.warning("texts: %s", texts_problem)
@@ -1112,9 +1158,11 @@ def check_and_notify(state):
     if config_problem is not None:
         log.error("config.toml: %s", config_problem)
     report_problem(state, "config", config_problem, texts["config_broken"])
-    if notifications_problem is not None:
-        log.error("config.toml: %s", notifications_problem)
-    report_problem(state, "notifications", notifications_problem, texts["notifications_broken"])
+    for section in ("notifications", "grid"):
+        problem = section_problems.get(section)
+        if problem is not None:
+            log.error("config.toml: %s", problem)
+        report_problem(state, section, problem, texts[f"{section}_broken"])
     # All devices are checked every run, so an unreachable plug is noticed between outages too.
     deye = check(state, "deye", read_deye, search_deye, texts["deye_unreachable"], unwatched=unwatched_plugs(plugs))
     read_at = time.time()

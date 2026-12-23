@@ -58,13 +58,15 @@ def logged():
 
 
 def parsed(notifications):
-    return b.parse_config(notifications + "\n" + CONFIG)
+    """(plugs, notifications, what is wrong with [notifications] or None) of config.toml with this section."""
+    plugs, notifications, _, problems = b.parse_config(notifications + "\n" + CONFIG)
+    return plugs, notifications, problems.get("notifications")
 
 
 # --- reading [notifications] --------------------------------------------------------------------
 
 def test_the_default_levels_and_no_quiet_hours_without_the_section():
-    assert b.parse_config(CONFIG)[1:] == (b.DEFAULT_NOTIFICATIONS, None)
+    assert parsed("")[1:] == (b.DEFAULT_NOTIFICATIONS, None)
     assert b.DEFAULT_NOTIFICATIONS.quiet_hours is None
     assert b.DEFAULT_NOTIFICATIONS.levels == {
         "plugs_on": "critical", "power_off": "normal", "power_back": "normal", "battery_low": "normal",
