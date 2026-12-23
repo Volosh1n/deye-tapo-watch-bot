@@ -60,8 +60,8 @@ LOW_SOC_LEVELS = (50, 40, 30, 20, 10, 5)  # on the battery, running down to each
 # The grid voltage is read on the grid side: ~5 V with the grid gone, 180 V and more with it live.
 LIVE_GRID_VOLTAGE = 50
 # After an outage the station takes the grid back only at a voltage between these, unless [grid] in config.toml
-# says otherwise: on the Deye's screen, Grid Setting, page Grid Set2 ("Grid Setting/Connect"), the block
-# "Reconnect after trip", Low voltage and High voltage. A voltage outside them is marked in the messages.
+# says otherwise: on the Deye's screen, System Setup → Grid Setting, page Grid Set2 ("Grid Setting/Connect"), the
+# block "Reconnect after trip", Low voltage and High voltage. A voltage outside them is marked in the messages.
 DEFAULT_RECONNECT_VOLTAGE = (186, 253)
 LIVE_GRID_REMINDER_EVERY = 15 * MINUTE  # on the battery while the grid has voltage, a silent reminder this often
 DAY_GAP = 5 * MINUTE  # longer between two readings of the Deye, what the light did meanwhile is unknown

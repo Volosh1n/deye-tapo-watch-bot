@@ -26,8 +26,9 @@
 #
 # The voltages the station takes the grid back between after it left it, optional: [grid] below. The messages mark
 # a voltage outside them, and when the light comes back with the station still on the battery, the bot promises it
-# takes the grid in 1–2 min only at a voltage between them. On the station's screen: Grid Setting, the page Grid Set2
-# ("Grid Setting/Connect"), the block "Reconnect after trip", Low voltage and High voltage. Without [grid]: 186–253 V.
+# takes the grid in 1–2 min only at a voltage between them. On the station's screen: System Setup (the button of the
+# main screen) → Grid Setting, then the down arrow to the page Grid Set2 ("Grid Setting/Connect"), the block
+# "Reconnect after trip", Low voltage and High voltage. Without [grid]: 186–253 V.
 # A mistake in [grid] doesn't stop the plugs: the bot says so in Telegram, and until it is fixed 186–253 V stands.
 #
 # Uncomment and edit:

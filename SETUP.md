@@ -142,8 +142,8 @@ the bot says what is wrong, and until it is fixed the messages come as by defaul
 Optional too. The messages mark a grid voltage outside the range the station takes the grid back in after it left
 it, and when the light comes back while the station is still on the battery, the bot promises the station takes the
 grid in a minute or two only at a voltage in that range. Without `[grid]` it is 186–253 V. For your station's own,
-look on its screen: Grid Setting, the page Grid Set2 ("Grid Setting/Connect"), the block "Reconnect after trip",
-Low voltage and High voltage:
+look on its screen: the System Setup button of the main screen → Grid Setting, then the down arrow to the page Grid
+Set2 ("Grid Setting/Connect"), the block "Reconnect after trip", Low voltage and High voltage:
 
 ```toml
 [grid]
