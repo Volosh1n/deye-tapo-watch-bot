@@ -19,6 +19,7 @@ are_on = "are on"  # several plugs on
 list_last = "{list} and {last}"  # three plugs: {list} is the first two, joined with ", "
 plugs_on_on_battery = "⚠️ {plugs_on} while the home runs on the battery — turn off {to_turn_off}!"
 plugs_on_turn_off = "⚠️ {plugs_on} — turn off {to_turn_off}!"  # in the power-off message
+plugs_turned_off = "⚠️ Turned off {plugs}"  # the plugs with on_battery = "turn_off" in config.toml
 
 # --- power off and back
 power_off = "🔌 Power is off, the home runs on the battery"

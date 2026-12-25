@@ -268,14 +268,16 @@ def p100_answers(alias, is_on, components):
 class TapoPlug:
     """A P100: answers discovery like the real ones, and the requests on its channel like a P100.
 
-    account: the Tapo account it is bound to; channels: python-kasa's channels to it, one per device object.
+    account: the Tapo account it is bound to; channels: python-kasa's channels to it, one per device object;
+    changes: what each set_device_info asked of it; stuck: it takes a command and stays as it was; refuses: it
+    answers a command with an error.
     """
 
     tcp_ports = set()  # its channel stands in for python-kasa's transport, see PlugChannel
 
     def __init__(self, alias, is_on=False, account=ACCOUNT, components=P100_COMPONENTS):
         self.alias, self.is_on, self.account, self.components = alias, is_on, account, components
-        self.channels = []
+        self.channels, self.changes, self.stuck, self.refuses = [], [], False, False
 
     @property
     def requests(self):
@@ -287,7 +289,12 @@ class TapoPlug:
         payload = json.dumps({"result": {**P100_DISCOVERY, "ip": ip}, "error_code": 0}).encode()
         return struct.pack(">BBHHBBII", 2, 0, 1, len(payload), 0x11, 0, 0, 0) + payload
 
-    def answer(self, method):
+    def answer(self, method, params=None):
+        if method == "set_device_info" and not self.refuses:
+            self.changes.append(params)
+            if not self.stuck:
+                self.is_on = params.get("device_on", self.is_on)
+            return {"method": method, "error_code": 0}
         answers = p100_answers(self.alias, self.is_on, self.components)
         if method in answers:
             return {"method": method, "error_code": 0, "result": copy.deepcopy(answers[method])}
@@ -319,11 +326,11 @@ class PlugChannel(BaseTransport):
             raise AuthenticationError(f"Server response doesn't match our challenge on ip {self.host}")
         request = json.loads(request)
         if request["method"] == "multipleRequest":
-            methods = [r["method"] for r in request["params"]["requests"]]
-            self.requests += methods
-            return {"error_code": 0, "result": {"responses": [plug.answer(m) for m in methods]}}
+            asked = request["params"]["requests"]
+            self.requests += [r["method"] for r in asked]
+            return {"error_code": 0, "result": {"responses": [plug.answer(r["method"], r.get("params")) for r in asked]}}
         self.requests.append(request["method"])
-        answer = plug.answer(request["method"])
+        answer = plug.answer(request["method"], request.get("params"))
         return {"error_code": answer["error_code"], "result": answer.get("result")}
 
     async def close(self):

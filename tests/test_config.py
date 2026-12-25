@@ -79,6 +79,12 @@ def test_the_plugs_and_their_words_come_from_config_toml():
     assert dryer == b.Plug("dryer", "Laundry dryer", "the laundry dryer", "the dryer", "is running")
 
 
+def test_a_plug_is_turned_off_only_if_config_toml_says_so():
+    assert [p.on_battery for p in b.parse_config(CONFIG)[0]] == ["notify", "notify"]
+    assert [b.parse_config(plug(on_battery=what))[0][0].on_battery for what in ("notify", "turn_off")] == [
+        "notify", "turn_off"]
+
+
 def test_any_number_of_plugs_in_the_order_of_config_toml():
     assert [p.key for p in b.parse_config(KETTLE + "\n" + CONFIG)[0]] == ["kettle", "boiler", "dryer"]
 
@@ -105,6 +111,8 @@ def test_a_config_without_plugs_is_fine(text):
     (plug(is_on=True), "#1: is_on must be text"),
     (plug(tapo_name=""), "#1: tapo_name is empty"),
     (plug(name_to_turn_off=" "), "#1: name_to_turn_off is empty"),
+    (plug(on_battery="off"), r'^\[\[plugs\]\] #1: on_battery must be "notify" or "turn_off"$'),
+    (plug(on_battery=True), "#1: on_battery must be text"),
     (plug(tapo_nmae="Water heater"), "#1: unknown setting 'tapo_nmae'"),
     (plug(key="Boiler"), "#1: key must be lowercase Latin letters, digits and _"),
     (plug(key="water heater"), "#1: key must be lowercase Latin letters, digits and _"),

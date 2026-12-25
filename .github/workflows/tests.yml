@@ -25,6 +25,8 @@ jobs:
           cache-dependency-path: requirements*.txt
       - name: Install
         run: python -m venv venv && venv/bin/python -m pip install -r requirements-dev.txt
+      - name: Languages (every file in locales/ has the same texts)
+        run: venv/bin/python -m pytest tests/test_locales.py -q
       - name: Tests
         run: venv/bin/python -m pytest tests -q -n 4
 

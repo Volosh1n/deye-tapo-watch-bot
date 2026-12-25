@@ -70,6 +70,7 @@ class World:
         self.place_devices()
         before = len(self.home.telegram.requests)
         b.main()
+        self.plugs = {"boiler": self.home.boiler.is_on, "dryer": self.home.dryer.is_on}  # the bot may turn one off
         if b.STATE_FILE.exists():  # what the bot writes must pass its own check of state.json
             assert b.load_state() == json.loads(b.STATE_FILE.read_text())
         return self.messages(self.home.telegram.requests[before:])

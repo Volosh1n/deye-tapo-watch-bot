@@ -1,9 +1,11 @@
 """Every minute: warn in Telegram while the home runs on the Deye battery and a Tapo plug from config.toml
-is on, naming what to turn off. Without plugs in config.toml, only the station is watched.
+is on, naming what to turn off, or, for a plug set to on_battery = "turn_off" there, turn it off and say so.
+Without plugs in config.toml, only the station is watched.
 
 Runs as a long-lived service (`--serve`), so the libraries are loaded once; without it, checks once.
 
-Deye is only read (Modbus function 0x03 through the Solarman logger), never written to.
+Deye is only read (Modbus function 0x03 through the Solarman logger), never written to. A plug is only read too, but
+for that one command, "off"; the bot never turns anything on.
 Device IPs can't be pinned in the router, so a device that can't be read at its IP is searched for
 on the network in the same check (the logger by its serial number, a plug by its name) and its new IP
 is kept in state.json. Errors are logged and the job stays silent, except for a daily notice about
@@ -15,6 +17,7 @@ The messages are in English (locales/en.toml) unless TEXTS_FILE in .env names a 
 file lacks or gets wrong stays English, and that is said at once, in English.
 """
 import asyncio
+import contextlib
 import gzip
 import json
 import logging
@@ -75,10 +78,12 @@ class Plug:
     name: str  # what the messages call it: the "water heater" is on
     name_to_turn_off: str  # its form after "turn off", where a language changes the word
     is_on_word: str | None  # "is on" in the form that agrees with name; None: is_on of the texts
+    on_battery: str = "notify"  # what the bot does about it then, one of ON_BATTERY
 
 
-PLUG_SETTINGS = ("key", "tapo_name", "name", "name_to_turn_off", "is_on")
+PLUG_SETTINGS = ("key", "tapo_name", "name", "name_to_turn_off", "is_on", "on_battery")
 REQUIRED_PLUG_SETTINGS = ("key", "tapo_name", "name")
+ON_BATTERY = ("notify", "turn_off")  # only say that the plug is on; turn it off and say so (turn_off_plugs)
 PLUG_KEY = re.compile(r"[a-z][a-z0-9_]*")
 
 # How a message comes, from the highest level down: critical always with a sound; normal with a sound, but silently
@@ -87,6 +92,7 @@ LEVELS = ("critical", "normal", "quiet", "off")
 # The kinds of messages and their levels, unless [notifications.levels] in config.toml says otherwise.
 DEFAULT_LEVELS = {
     "plugs_on": "critical",  # a plug on while the home runs on the battery; can't be off
+    "plugs_turned_off": "normal",  # the plugs the bot has turned off itself
     "power_off": "normal",  # the power is off, or off again
     "power_back": "normal",  # the power is back, or back while the station still waits
     "battery_low": "normal",  # the battery running down to a level of LOW_SOC_LEVELS
@@ -296,8 +302,9 @@ def parse_grid(table):
 
 
 def parse_plugs(tables):
-    """The [[plugs]] tables, in their order. Each has key, tapo_name and name, and, where the words differ from
-    name and is_on of the texts, name_to_turn_off and is_on. No plugs at all is fine."""
+    """The [[plugs]] tables, in their order. Each has key, tapo_name and name; where the words differ from name and
+    is_on of the texts, name_to_turn_off and is_on; and on_battery, one of ON_BATTERY, "notify" without it. No plugs
+    at all is fine."""
     if not isinstance(tables, list) or not all(isinstance(table, dict) for table in tables):
         raise ConfigError("plugs must be [[plugs]] tables")
     plugs, used = [], {}
@@ -320,12 +327,15 @@ def parse_plugs(tables):
                               "(like water_heater)")
         if key in STATE_SHAPE:
             raise ConfigError(f"{where}: key {key!r} is taken by the bot itself")
+        on_battery = table.get("on_battery", "notify")
+        if on_battery not in ON_BATTERY:
+            raise ConfigError(f'{where}: on_battery must be "notify" or "turn_off"')
         for setting in ("key", "tapo_name"):
             value = table[setting]
             if (setting, value) in used:
                 raise ConfigError(f"{where}: {setting} {value!r} is already used by #{used[setting, value]}")
             used[setting, value] = number
-        plugs.append(Plug(key, tapo_name, name, table.get("name_to_turn_off", name), table.get("is_on")))
+        plugs.append(Plug(key, tapo_name, name, table.get("name_to_turn_off", name), table.get("is_on"), on_battery))
     return plugs
 
 
@@ -451,19 +461,39 @@ def plug_credentials():
     return Credentials(require_env("TAPO_USERNAME"), require_env("TAPO_PASSWORD"))
 
 
-async def _read_plug(host, credentials, alias):
+@contextlib.asynccontextmanager
+async def plug_at(host, credentials, alias):
+    """The plug at this IP, read, if it is the one with this name in the Tapo app."""
     device = await Discover.discover_single(host, credentials=credentials)  # raises if nothing answers there
     try:
         await device.update()
         if device.alias != alias:
             raise RuntimeError(f"this is {device.alias!r}, not {alias!r}")
-        return device.is_on
+        yield device
     finally:
         await device.disconnect()
 
 
+async def _read_plug(host, credentials, alias):
+    async with plug_at(host, credentials, alias) as device:
+        return device.is_on
+
+
 def read_plug(host, tapo_name):
     return asyncio.run(_read_plug(host, plug_credentials(), tapo_name))
+
+
+async def _turn_off_plug(host, credentials, alias):
+    async with plug_at(host, credentials, alias) as device:
+        await device.turn_off()  # the only command the bot ever gives a device
+        await device.update()
+        if device.is_on:
+            raise RuntimeError("it is still on after the command")
+
+
+def turn_off_plug(host, tapo_name):
+    """Turn the plug at this IP off; fails unless it has this name and then reads as off."""
+    asyncio.run(_turn_off_plug(host, plug_credentials(), tapo_name))
 
 
 async def _search_plug(credentials, alias, tried):
@@ -570,6 +600,15 @@ def alert_text(plugs_on, soc):
     return "\n".join([t("plugs_on_on_battery", plugs_on=plugs_are_on, to_turn_off=to_turn_off), t("charge", soc=soc)])
 
 
+def turned_off_line(plugs):
+    return t("plugs_turned_off", plugs=listed([plug.name_to_turn_off for plug in plugs]))
+
+
+def turned_off_text(plugs, soc):
+    """What the bot has turned off, when the power-off message hasn't said it."""
+    return "\n".join([turned_off_line(plugs), t("charge", soc=soc)])
+
+
 def grid_voltage_phrase(voltage):
     """The voltage, and against the norm (the station's reconnect voltage) if outside it."""
     low, high = reconnect_voltage
@@ -586,13 +625,16 @@ def left_live_grid(voltage):
     return voltage is not None and voltage > LIVE_GRID_VOLTAGE
 
 
-def power_off_text(soc, plugs_on, grid_seconds, voltage=None):
-    """A line each: what happened, what to turn off, the grid voltage, the charge, how long the power was on."""
+def power_off_text(soc, plugs_on, grid_seconds, voltage=None, turned_off=()):
+    """A line each: what happened, what to turn off, what the bot has turned off itself, the grid voltage, the
+    charge, how long the power was on."""
     live = left_live_grid(voltage)
     lines = [t("station_left_live_grid") if live else t("power_off")]
     if plugs_on:
         plugs_are_on, to_turn_off = plugs_on_phrases(plugs_on)
         lines.append(t("plugs_on_turn_off", plugs_on=plugs_are_on, to_turn_off=to_turn_off))
+    if turned_off:
+        lines.append(turned_off_line(turned_off))
     if live:
         lines.append(t("voltage", voltage=grid_voltage_phrase(voltage)))
     lines.append(t("charge", soc=soc))
@@ -695,7 +737,8 @@ def update_power(state, on_battery, grid_voltage=None):
     """Remember when the home switches between the grid and the battery; return state["power"].
 
     A switch starts state["power"] afresh, so whatever was counted in the period just over (the levels the
-    battery ran down to, the reminders sent) goes with it.
+    battery ran down to, the reminders sent) goes with it; but not the plugs the bot turned off and hasn't yet said
+    so (turn_off_plugs): the home has to know why they are off.
     power["grid_live"]: on the battery, whether the grid has had voltage all along so far; back on the grid,
     whether it had all along the battery period just over.
     power["light_off_since"]: on the battery after the station left a live grid, when the grid went dead: the
@@ -721,6 +764,8 @@ def update_power(state, on_battery, grid_voltage=None):
             "voltage": None if grid_voltage is None else round(grid_voltage),
             "grid_live": live if on_battery else power.get("grid_live", False),
         }
+        if power.get("turned_off"):
+            state["power"]["turned_off"] = power["turned_off"]
     elif on_battery and grid_voltage is not None:
         if power["grid_live"] and not live:
             # The station left a live grid, and now the grid has gone dead too: the power is off, and that is
@@ -732,6 +777,37 @@ def update_power(state, on_battery, grid_voltage=None):
         if not power["grid_live"]:
             note_grid_change(power, live, grid_voltage)
     return state["power"]
+
+
+def turn_off_plugs(state, power, found):
+    """On the battery, turn off the plugs that are to be off then (on_battery = "turn_off"); return the plugs left on.
+
+    found: (plug, whether it is on) of each plug read at this check.
+    The bot turns off what was on when the home went to the battery, and that once: a plug seen off since then, by
+    whoever's hand, is its owner's to turn on, and is then only warned about, as any plug is. One that didn't answer
+    or didn't obey is tried again at the next check.
+    power["seen_off"]: the keys of the plugs seen off since the switch to the battery.
+    power["turned_off"]: the keys of those the bot has turned off and not yet told the chats about.
+    """
+    seen_off, left_on = power.setdefault("seen_off", []), []
+    for plug, is_on in found:
+        if is_on and plug.on_battery == "turn_off" and plug.key not in seen_off:
+            try:
+                turn_off_plug(state[plug.key]["host"], plug.tapo_name)
+            except Exception as exc:
+                log.error("%s: can't turn it off: %s", plug.key, exc)
+            else:
+                log.info("%s: turned off, the home is on the battery", plug.key)
+                is_on = False
+                power["turned_off"] = [key for key in power.get("turned_off", []) if key != plug.key] + [plug.key]
+        if not is_on:
+            if plug.key not in seen_off:
+                seen_off.append(plug.key)
+            continue
+        left_on.append(plug)
+        if plug.key in power.get("turned_off", []):  # on again before the chats were told: nothing to tell
+            power["turned_off"].remove(plug.key)
+    return left_on
 
 
 def note_grid_change(power, live, grid_voltage):
@@ -833,19 +909,22 @@ def still_on_battery_text(soc, voltage, seconds):
                       t("on_battery_for", duration=format_duration(seconds))])
 
 
-def message_for(power, soc, plugs_on):
+def message_for(power, soc, plugs_on, turned_off=()):
     """Return (text, its kinds, announces_switch): the power switch first, then plugs left on while on the battery.
 
-    The switch to the battery with plugs on is about both, so it comes at the higher level of the two; if that
-    switch is off in config.toml, the message says only what to turn off, as the later alerts do.
+    The switch to the battery with plugs on, or turned off by the bot, is about both, so it comes at the higher level
+    of the two; if that switch is off in config.toml, the message says only what to turn off, as the later alerts do,
+    and what the bot has turned off goes in a message of its own.
     """
     if not power["announced"]:
         if power["on_battery"]:
             kind = "grid_voltage" if left_live_grid(power["voltage"]) else "power_off"
-            if plugs_on and level_of([kind]) == "off":
-                return alert_text(plugs_on, soc), ["plugs_on"], True
-            return (power_off_text(soc, plugs_on, power["lasted_seconds"], power["voltage"]),
-                    [kind, "plugs_on"] if plugs_on else [kind], True)
+            if level_of([kind]) == "off":
+                if plugs_on:
+                    return alert_text(plugs_on, soc), ["plugs_on"], True
+                turned_off = ()
+            kinds = [kind, *(["plugs_on"] if plugs_on else []), *(["plugs_turned_off"] if turned_off else [])]
+            return (power_off_text(soc, plugs_on, power["lasted_seconds"], power["voltage"], turned_off), kinds, True)
         kind = "grid_voltage" if power["grid_live"] else "power_back"
         return power_back_text(soc, power["lasted_seconds"], power["voltage"], power["grid_live"]), [kind], True
     if power["on_battery"] and plugs_on:
@@ -1057,7 +1136,7 @@ STATE_SHAPE = {
     "power": {
         "on_battery": bool, "since": MAYBE_NUMBER, "announced": bool, "lasted_seconds": MAYBE_NUMBER,
         "voltage": (int, type(None)), "grid_live": bool, "light_off_since?": (int, float), "max_soc?": int,
-        "level_reached?": int, "reminded?": int,
+        "level_reached?": int, "reminded?": int, "seen_off?": list, "turned_off?": list,
         "low?": {"soc": int, "seconds": MAYBE_NUMBER, "grid_live": bool, "announced": bool},
         "grid_change?": {"live": bool, "since": (int, float), "voltage": int, "announced": bool},
     },
@@ -1173,7 +1252,7 @@ def check_and_notify(state):
                  grid_voltage, grid_status, soc, load_power, battery_power,
                  "battery" if grid_status == GRID_STATUS_OFF_GRID else "grid")
 
-    plugs_on = []
+    found = []  # (plug, whether it is on) of those that answered
     for plug in plugs:
         is_on = check(
             state, plug.key,
@@ -1182,19 +1261,25 @@ def check_and_notify(state):
         )
         if is_on is not None:
             log.info("%s: %s", plug.key, "on" if is_on else "off")
-        if is_on:
-            plugs_on.append(plug)
+            found.append((plug, is_on))
 
     if deye is not None:
         power = update_power(state, grid_status == GRID_STATUS_OFF_GRID, grid_voltage)
+        plugs_on = turn_off_plugs(state, power, found) if power["on_battery"] else []
+        turned_off = [plug for plug in plugs if plug.key in power.get("turned_off", [])]
         # An unannounced switch, grid change, low battery, reminder or full charge is retried on the next run.
         # A switch or grid change message shows the time of the check that saw it, however late it goes out.
         grid_change_text, grid_change_kind = grid_change_text_due(power, soc)
         if grid_change_text and sent(grid_change_text, grid_change_kind, at=power["grid_change"]["since"]):
             power["grid_change"]["announced"] = True
-        text, kinds, announces_switch = message_for(power, soc, plugs_on)
+        text, kinds, announces_switch = message_for(power, soc, plugs_on, turned_off)
         if text and sent(text, *kinds, at=power["since"] if announces_switch else None) and announces_switch:
             power["announced"] = True
+            if "plugs_turned_off" in kinds:
+                del power["turned_off"]
+        if (turned_off and "turned_off" in power and power["announced"]
+                and sent(turned_off_text(turned_off, soc), "plugs_turned_off")):
+            del power["turned_off"]
         update_low_battery(power, soc)
         low = power.get("low")
         if low and not low["announced"] and sent(low_battery_text(low), "battery_low"):

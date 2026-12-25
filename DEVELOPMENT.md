@@ -33,8 +33,13 @@ and the wake-up of pysolarmanv5's reader thread (every 0.5 s). The Deye logger a
 computer an instant answer sometimes slipped in between, got lost, and the test failed after a 10 s wait.
 The tests take their settings from their own `.env` and `config.toml` in a temporary folder, read by the real
 `load_dotenv` and `tomllib`. The messages are those of `locales/en.toml`, checked word for word; a test of another
-language writes its own texts file. `tests/test_texts.py` checks that every file in `locales/` has every text of
-`en.toml` with the same `{fields}`.
+language writes its own texts file.
+
+### The languages
+
+`tests/test_locales.py` checks every file in `locales/` against `en.toml`, in a step of its own in GitHub Actions: the
+same texts in the same order, with the same `{fields}`, signs (🔌, ⚠️…) and number of lines, none empty and none left in
+English. A new text goes into every file at once, or the check fails and names what is missing where.
 
 ### Nothing reaches outside
 
@@ -53,11 +58,13 @@ The live behaviour of the devices (the real Deye registers, Tapo encryption, the
 the tests; it is checked live. Nor is `install.sh`, as the tests start no programs: it is checked on a real
 computer; `./install.sh --print` shows the service and the log rotation it would put into `/etc`.
 
-### Only reads
+### Only reads, and one optional command
 
-`tests/test_read_only.py` checks that the bot only reads Deye and the plugs. The devices of the fake network record
-everything that reached them: bytes to the Deye logger, requests and UDP packets to the plugs. Only reads are let
-through. The list of plug requests was recorded from the real P100s (firmware 1.4.6). The tests are tied to
+`tests/test_read_only.py` checks that the bot only reads Deye, and that all it can change of a plug is to turn it off,
+which is optional: without `on_battery = "turn_off"` in `config.toml` it only reads the plugs too.
+The devices of the fake network record everything that reached them: bytes to the Deye logger, requests and UDP packets
+to the plugs. Only reads are let through, and that "off" from the one place in the code that gives it;
+`tests/test_turn_off.py` checks when it does. The list of plug requests was recorded from the real P100s (firmware 1.4.6). The tests are tied to
 `pysolarmanv5` 3.0.6 and `python-kasa` 0.12.0; after an upgrade of either library they fail on the version check,
 and the guard has to be re-checked.
 

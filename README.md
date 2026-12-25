@@ -4,11 +4,12 @@ A small service for a home with a Deye hybrid inverter and a battery. Once a min
 home network and tells a Telegram chat when the power goes off and comes back: how long it lasted, the battery
 charge, the grid voltage. It warns when the battery runs low and says when it is charged. If power-hungry appliances
 on the TP-Link Tapo smart plugs you list (a water heater, a dryer) are on while the home runs on the battery, it
-reminds you every minute to turn them off; the plugs are optional, and without them the bot watches the power and
-the battery only. At midnight it sends a summary of the day: hours with and without power and the number of outages.
+reminds you every minute to turn them off or, if you set a plug so, turns it off itself; the plugs are optional, and
+without them the bot watches the power and the battery only. At midnight it sends a summary of the day: hours with and without power and the number of outages.
 Which messages come with a sound, which silently, and which not at all, and the quiet hours of the night, are up
 to you: by default only the plug alerts must be heard at any hour.
-It only reads the inverter and the plugs; it never switches or changes anything. Errors go to the log.
+It only reads the inverter and never changes anything in it. The plugs it only reads too, unless you let it turn one
+off; it never turns anything on. Errors go to the log.
 
 Installing and running it: [SETUP.md](SETUP.md).
 Changing the code: [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -21,7 +22,8 @@ Changing the code: [DEVELOPMENT.md](DEVELOPMENT.md).
   writes nothing.
 - **TP-Link Tapo smart plugs**, optional: without them the bot watches the power and the battery only. They are
   read in the home network with `python-kasa` and the Tapo account's e-mail and password: only whether a plug is
-  on and its name in the Tapo app.
+  on and its name in the Tapo app. The one command the bot can give a plug is "off", and only
+  [if you let it](#turning-the-plugs-off).
 - **Telegram**, for the messages: a bot of your own and the chats it writes to.
 - An always-on Linux computer with Python 3.11+ and systemd in the same network: a Raspberry Pi (even a Zero W
   is enough), an Orange Pi or the like, an old laptop. After a start the bot waits for the clock to be set from the
@@ -35,7 +37,7 @@ P100 plugs (hardware 2.0, firmware 1.4.6). Anything else is untested:
   register map, so check yours before relying on the bot;
 - inverters of other brands, even with a Solarman logger: other registers, not supported;
 - other Tapo plugs (P110, P115 and so on) and Kasa plugs: the bot uses only the calls `python-kasa` has for every
-  device (find, read, name, on or off), so the plugs it supports may well work, but none were tried; the tests
+  device (find, read, name, on or off, turn off), so the plugs it supports may well work, but none were tried; the tests
   replay what the P100s answered.
 
 ## What it says and when
@@ -45,7 +47,8 @@ P100 plugs (hardware 2.0, firmware 1.4.6). Anything else is untested:
 A power switch is announced once:
 
 - power off: the battery charge, how long the power was on (if the bot saw it come back) and, if something is
-  on, what to turn off; after that, every minute, only about the plugs that are on;
+  on, what to turn off, or what the bot has [turned off itself](#turning-the-plugs-off); after that, every minute,
+  only about the plugs that are on;
 - power back: the grid voltage at the check that saw the station back on the grid (marked if outside the norm,
   see below), the charge and how long the power was off (if the bot saw the outage start).
 
@@ -132,7 +135,7 @@ summary is not yet sent; it changes once a day.
 Recipients are chat_ids, comma-separated, in `TELEGRAM_CHAT_IDS`; each must first press Start in the bot.
 All messages (alerts and "can't reach" notices alike) go to everyone. The first line of each is the time by the Pi's
 local clock: for power switch messages, the time of the check that saw the switch, even if the message went
-out later; for the rest, the time of sending. Then one item a line: what happened, what to turn off, the voltage,
+out later; for the rest, the time of sending. Then one item a line: what happened, what to turn off, what the bot turned off, the voltage,
 the charge, how long it lasted; what the bot doesn't know has no line. "Can't reach" notices are plain prose.
 In the log a message is written on one line, its lines joined with " | ".
 
@@ -154,6 +157,7 @@ Each kind of message has a level, set in `config.toml` (`[notifications]`, see
 | Kind | What | Level by default |
 |---|---|---|
 | `plugs_on` | a plug on while the home runs on the battery: in the power-off message and the alerts every minute after it; can't be `off` (for no plug alerts, list no plugs) | `critical` |
+| `plugs_turned_off` | the plugs the bot has turned off itself: in the power-off message, or a message of its own | `normal` |
 | `power_off` | the power is off; off again while the station waits; off after the station had left a live grid | `normal` |
 | `power_back` | the power is back; back while the station still waits | `normal` |
 | `battery_low` | the battery running down to 50, 40, 30, 20, 10, 5% | `normal` |
@@ -172,7 +176,8 @@ The power-off message with a plug on is about both, so it comes at the higher of
 a sound. If the power-off kind of that switch (`power_off`, or `grid_voltage` when the station left a live grid) is
 `off`, the message says only what to turn off, as the alerts after it do. An `off` message counts as sent: what
 waits for it goes on (the light back while the station waits comes after the power-off message, sent or not), and
-it isn't tried again. The log says it as "not sent, off in config.toml". The messages about a broken `config.toml`
+it isn't tried again. The plugs the bot has turned off itself count the same way (`plugs_turned_off`), so by default
+such an outage makes no sound in the quiet hours; if the power-off kind is `off`, they get a message of their own. The log says it as "not sent, off in config.toml". The messages about a broken `config.toml`
 or texts file are `normal` and can't be changed.
 
 A broken `[notifications]` (an unknown kind or level, a time not as "HH:MM", `plugs_on = "off"`) doesn't stop the
@@ -192,13 +197,36 @@ on purpose: a copy is better than a lost message.
 
 The plugs are listed in `config.toml` (with the [sound settings](#sound-and-quiet-hours), if any): any number of them, or none. Without `config.toml`, or with no plugs in it,
 the bot watches the station only: no plug is read or searched for, and `.env` needs no Tapo account. Its keys,
-with examples in English and Ukrainian: [SETUP.md](SETUP.md#the-plugs-configtoml).
+with examples in English and Ukrainian: [SETUP.md](SETUP.md#the-plugs-configtoml). One of them, `on_battery`, says
+whether the bot only tells you that the plug is on, or turns it off: see [below](#turning-the-plugs-off).
 
 `config.toml` is read at every check, so a change needs no restart. A broken one (not valid TOML, a missing or
 unknown setting, two plugs with one key or one name in the Tapo app) doesn't stop the bot: it says at once what
-is wrong, puts "config.toml is broken" on the last line of every message after that, and reads no plug until the
+is wrong, puts "config.toml is broken" on the last line of every message after that, and reads (and turns off) no plug until the
 file is fixed; the station is watched all the same, with the messages as by default, without quiet hours. The problem is said again if it changes, or comes back after
 a fix. State: `state.json` → `config`.
+
+### Turning the plugs off
+
+By default the bot only says that a plug is on. A plug with `on_battery = "turn_off"` in `config.toml` it turns off
+itself, in the same check that finds the home on the battery: in an outage, and when the station has left a live grid
+just the same. The power-off message then says so: "⚠️ Turned off the water heater and the dryer".
+
+- It turns off what was on when the home went to the battery, once. A plug it has seen off since then, whoever turned
+  it off, is yours: turn it on, and it stays on, with the alert every minute as for any plug, until the next outage.
+- When the power is back, it neither turns the plugs on nor asks you to.
+- Before the command it checks the plug's name in the Tapo app, as at every reading, so another plug that got the old
+  address is never touched; after it, it reads the plug again. If the plug is still on or didn't take the command, the
+  bot says to turn it off, as without this setting, and tries again every minute. A plug that doesn't answer at all it
+  turns off once it does, if it is on.
+- If Telegram didn't take the message, the bot repeats it, after the power is back too.
+- Without a reading of the Deye it doesn't know what the home runs on, and turns nothing off.
+
+State: `state.json` → `power` → `seen_off` (the plugs seen off since the switch) and `turned_off` (those the bot
+turned off and hasn't said so yet).
+
+Turn off only what may lose its power at any moment: a heater may, a tumble dryer in the middle of a cycle had better
+not (hot laundry stays in the drum without the cool-down).
 
 ### Read only
 

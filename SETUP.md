@@ -71,14 +71,19 @@ Each plug is a `[[plugs]]` table:
 
 | Key | Required | What |
 |---|---|---|
-| `key` | yes | A short name for `state.json` and the log: lowercase Latin letters, digits and `_`, from a letter on (`water_heater`). Not `power`, `battery`, `day`, `deye`, `config`, `notifications` or `texts`: those are the bot's own. |
+| `key` | yes | A short name for `state.json` and the log: lowercase Latin letters, digits and `_`, from a letter on (`water_heater`). Not `power`, `battery`, `day`, `deye`, `config`, `notifications`, `grid` or `texts`: those are the bot's own. |
 | `tapo_name` | yes | The plug's name in the Tapo app, exactly: the same capitals and spaces, and no look-alike letters (a Cyrillic «а» is not a Latin "a"). |
 | `name` | yes | How the messages call the appliance: "*The water heater* is on". |
 | `name_to_turn_off` | no | The form after "turn off", where the language changes the word: "вимкни *сушарку*". By default, `name`. |
 | `is_on` | no | The word for "is on" that agrees with `name`: "сушарка *увімкнена*". By default, `is_on` of the [texts](#the-language-of-the-messages). |
+| `on_battery` | no | What the bot does about the plug while the home runs on the battery: `"notify"`, only say that it is on (by default), or `"turn_off"`, turn it off and say so. |
 
 Two plugs can't share a `key` or a `tapo_name`. With several plugs on at once the messages name them together and
 say "are on" in their own words, so `is_on` is only for one plug alone.
+
+With `on_battery = "turn_off"` the bot turns the plug off as soon as it finds the home on the battery. It never turns
+one on: after the power is back that is up to you. If you turn the plug on again during the outage, it stays on, and
+the bot only reminds you. More: [README.md](README.md#turning-the-plugs-off).
 
 In English the words don't change, so `name` is enough:
 
@@ -87,6 +92,7 @@ In English the words don't change, so `name` is enough:
 key = "water_heater"
 tapo_name = "Water heater"
 name = "the water heater"           # The water heater is on — turn off the water heater!
+on_battery = "turn_off"             # Turned off the water heater
 
 [[plugs]]
 key = "washer"

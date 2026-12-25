@@ -11,6 +11,9 @@
 #   name_to_turn_off  optional, for languages that need another form: "turn off <name_to_turn_off>";
 #                     by default, the name
 #   is_on             optional, the same for "<name> <is_on>"; by default, the bot's own word
+#   on_battery        optional: what the bot does when the home goes to the battery and the plug is on:
+#                       "notify"    only says so, every minute (by default)
+#                       "turn_off"  turns it off, once, and says so; it never turns a plug on
 #
 # A missing setting, an unknown one (a typo too) or two plugs with one key or one tapo_name make the config
 # broken: the bot says so in Telegram at once and on the last line of every message after it, and reads no plug
@@ -41,6 +44,7 @@
 
 # [notifications.levels]   # the defaults; uncomment only what you change
 # plugs_on = "critical"     # a plug on while the home runs on the battery; can't be "off"
+# plugs_turned_off = "normal"   # the plugs the bot has turned off itself (on_battery = "turn_off")
 # power_off = "normal"      # the power is off, or off again
 # power_back = "normal"     # the power is back
 # battery_low = "normal"    # the battery running down to 50, 40, 30, 20, 10, 5%
@@ -54,6 +58,7 @@
 # key = "water_heater"
 # tapo_name = "Water heater"
 # name = "water heater"
+# on_battery = "turn_off"
 
 # [[plugs]]
 # key = "dryer"

@@ -17,6 +17,7 @@ are_on = "увімкнені"
 list_last = "{list} та {last}"
 plugs_on_on_battery = "⚠️ {plugs_on}, а живлення від батареї — вимкни {to_turn_off}!"
 plugs_on_turn_off = "⚠️ {plugs_on} — вимкни {to_turn_off}!"
+plugs_turned_off = "⚠️ Вимкнув {plugs}"
 
 # --- power off and back
 power_off = "🔌 Світло вимкнули, живлення від батареї"

@@ -69,7 +69,7 @@ def test_the_default_levels_and_no_quiet_hours_without_the_section():
     assert parsed("")[1:] == (b.DEFAULT_NOTIFICATIONS, None)
     assert b.DEFAULT_NOTIFICATIONS.quiet_hours is None
     assert b.DEFAULT_NOTIFICATIONS.levels == {
-        "plugs_on": "critical", "power_off": "normal", "power_back": "normal", "battery_low": "normal",
+        "plugs_on": "critical", "plugs_turned_off": "normal", "power_off": "normal", "power_back": "normal", "battery_low": "normal",
         "unreachable": "normal", "grid_voltage": "normal", "grid_voltage_reminder": "quiet", "charged": "quiet",
         "day_summary": "quiet"}
 

@@ -1,4 +1,6 @@
-"""Nothing the bot does can change Deye or a plug: everything it sends them is a read.
+"""Nothing the bot does can change Deye: everything it sends it is a read. All it can change of a plug is to turn it
+off, and only a plug with on_battery = "turn_off" in config.toml while the home is on the battery (when exactly:
+test_turn_off.py); the rest it sends the plugs are reads.
 
 Checked three ways:
 - on the wire of the fake home network (home.py): the real pysolarmanv5 and python-kasa code runs, and the
@@ -155,6 +157,25 @@ def test_the_recorder_tells_a_change_from_a_read(home, write):
     assert changes and not any(is_read(method) for method in changes)
 
 
+def test_turning_a_plug_off_sends_it_that_one_command_between_reads(home):
+    home.boiler.is_on = home.dryer.is_on = True
+    b.turn_off_plug(BOILER_IP, "Water heater")
+    (channel,) = home.boiler.channels
+    before, after = channel.requests[:len(P100_READS)], channel.requests[len(P100_READS):]
+    assert before == P100_READS and after[0] == "set_device_info" and "get_device_info" in after[1:]
+    assert all(is_read(method) for method in after[1:]) and channel.closed
+    assert home.boiler.changes == [{"device_on": False}] and home.boiler.is_on is False
+    assert home.dryer.requests == [] and home.dryer.is_on is True
+
+
+def test_a_plug_with_another_name_is_never_turned_off(home):
+    home.boiler.alias, home.boiler.is_on = "Another account's lamp", True
+    with pytest.raises(RuntimeError, match="not 'Water heater'"):
+        b.turn_off_plug(BOILER_IP, "Water heater")
+    (channel,) = home.boiler.channels
+    assert channel.requests == P100_READS and channel.closed and home.boiler.is_on is True
+
+
 def what_discovery_asks(datagram, port):
     if port == Discover.DISCOVERY_PORT:  # older Kasa devices: XOR-scrambled JSON
         return json.loads(XorEncryption.decrypt(datagram))
@@ -302,10 +323,20 @@ def test_of_what_pysolarmanv5_offers_the_bot_uses_only_reading_and_disconnecting
     assert attributes_used() & library == {"read_holding_registers", "disconnect", "_send_receive_modbus_frame"}
 
 
-def test_of_what_python_kasa_offers_the_bot_uses_only_finding_reading_and_disconnecting():
+def test_of_what_python_kasa_offers_the_bot_uses_only_finding_reading_turning_off_and_disconnecting():
     library = {name for cls in (Discover, Device, SmartDevice, IotDevice, IotPlug) for name in dir(cls)
                if not name.startswith("__")}
-    assert attributes_used() & library == READING_A_PLUG
+    assert attributes_used() & library == READING_A_PLUG | {"turn_off"}
+
+
+def test_the_bot_turns_a_plug_off_in_one_place_and_only_through_turn_off_plugs():
+    functions = [node for node in ast.walk(SOURCE) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    commands = [f.name for f in functions for n in ast.walk(f) if isinstance(n, ast.Attribute) and n.attr == "turn_off"]
+    callers = {called: [f.name for f in functions for n in ast.walk(f) if isinstance(n, ast.Name) and n.id == called]
+               for called in ("_turn_off_plug", "turn_off_plug", "turn_off_plugs")}
+    assert commands == ["_turn_off_plug"]
+    assert callers == {"_turn_off_plug": ["turn_off_plug"], "turn_off_plug": ["turn_off_plugs"],
+                       "turn_off_plugs": ["check_and_notify"]}
 
 
 def test_the_bot_never_looks_code_up_by_name():
